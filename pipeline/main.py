@@ -1,6 +1,22 @@
+import logging
+import sys
 import os
 import datetime
 from dotenv import load_dotenv
+
+# Configuration du Logger
+# Cela force les logs à sortir sur stdout (ce que Docker écoute)
+logging.basicConfig(
+    level=logging.INFO, # Capture tout ce qui est INFO, WARNING, ERROR
+    format='%(asctime)s - %(levelname)s - %(message)s', # Format : 2023-10-25 10:00:00 - INFO - Message
+    handlers=[
+        logging.StreamHandler(sys.stdout)
+    ]
+)
+
+logger = logging.getLogger()
+
+logger.info("Démarrage du script ELT Strava.")
 
 # Import des fonctions
 from assets.strava_ELT_functions import (
@@ -16,12 +32,12 @@ load_dotenv()
 # --- CONFIGURATION GLOBALE ---
 CREDENTIALS_FILE = "Credentials.json"
 DATASET_ID = "dashboardstrava-grafana.strava_data"
-TABLE_TARGET = "test_table_louis"
+TABLE_TARGET = "raw_activites"
 
 # Liste des utilisateurs a traiter
 # On associe le "Nom" qui ira dans la BDD avec le "Prefixe" des variables .env
 USERS_TO_SYNC = [
-    {"name": "Louis", "env_prefix": "Louis"},
+    {"name": "Louis", "env_prefix": "LOUIS"},
     {"name": "Aurelien", "env_prefix": "AURELIEN"}
 ]
 
@@ -43,9 +59,7 @@ def process_user(bq_client, user_config):
     athlete_name = user_config["name"]
     prefix = user_config["env_prefix"]
     
-    print(f"\n========================================")
-    print(f"TRAITEMENT DE L'UTILISATEUR : {athlete_name}")
-    print(f"========================================")
+    logger.info(f"--- TRAITEMENT DE L'UTILISATEUR : {athlete_name} ---")
 
     # 1. Construction de la config specifique a l'utilisateur
     user_api_config = BASE_API_CONFIG.copy()
@@ -55,36 +69,35 @@ def process_user(bq_client, user_config):
 
     # Verif des cles
     if not user_api_config["client_id"] or not user_api_config["refresh_token"]:
-        print(f"Erreur : Identifiants manquants dans le .env pour {prefix}")
+        logger.error(f"Erreur : Identifiants manquants dans le .env pour {prefix}")
         return
 
     # 2. Analyse Incrementale (Specifique a cet athlete)
-    print("--- ANALYSE INCREMENTALE ---")
+    logger.info("ANALYSE INCREMENTALE")
     # Note: on passe athlete_name a la fonction maintenant
     last_date_str = get_last_activity_date(bq_client, DATASET_ID, TABLE_TARGET, athlete_name)
     
     last_epoch = None
     if last_date_str:
-        print(f"Derniere activite de {athlete_name} en base : {last_date_str}")
+        logger.info(f"Mode : Recuperation des activites apres le {last_date_str}")
         last_epoch = to_epoch(last_date_str)
     else:
-        print(f"Aucune donnee pour {athlete_name}. Mode : Chargement INITIAL.")
-
+        logger.info(f"Aucune donnee pour {athlete_name}. Mode : Chargement INITIAL.")
     # 3. Authentification
     token = get_access_token(user_api_config)
     if not token:
-        print(f"Echec authentification pour {athlete_name}")
+        logger.error(f"Echec authentification pour {athlete_name}")
         return
 
     # 4. Recuperation
     activities = get_strava_activities(token, user_api_config, after_timestamp=last_epoch)
     
     if not activities:
-        print(f"Rien de nouveau a importer pour {athlete_name}.")
+        logger.info(f"Rien de nouveau a importer pour {athlete_name}.")
         return
 
     # 5. Transformation
-    print("--- TRANSFORMATION ---")
+    logger.info("Creation des lignes a inserer dans BigQuery")
     rows_to_insert = []
     
     for activity in activities:
@@ -97,8 +110,9 @@ def process_user(bq_client, user_config):
         rows_to_insert.append(row)
 
     # 6. Envoi
+    logger.info(f"Insertion de {len(rows_to_insert)} lignes dans BigQuery.")
     load_json_data(bq_client, DATASET_ID, TABLE_TARGET, rows_to_insert)
-
+    logger.info(f"Import termine pour {athlete_name}.")
 
 def main():
     # Connexion BigQuery unique pour tout le script
