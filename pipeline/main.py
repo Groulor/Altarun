@@ -32,7 +32,7 @@ load_dotenv()
 # --- CONFIGURATION GLOBALE ---
 CREDENTIALS_FILE = "credentials.json"
 DATASET_ID = "dashboardstrava-grafana.strava_data"
-TABLE_TARGET = "raw_activites"
+TABLE_TARGET = "raw_activities"
 
 # Liste des utilisateurs a traiter
 # On associe le "Nom" qui ira dans la BDD avec le "Prefixe" des variables .env
