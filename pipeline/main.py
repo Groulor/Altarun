@@ -2,73 +2,113 @@ import os
 import datetime
 from dotenv import load_dotenv
 
-# Import de TOUTES nos fonctions
+# Import des fonctions
 from assets.strava_ELT_functions import (
     get_access_token, 
-    get_all_activities, 
+    get_strava_activities, 
     get_bigquery_client, 
+    get_last_activity_date,
     load_json_data
 )
 
-# Chargement du .env
 load_dotenv()
 
-# --- CONFIGURATION ---
+# --- CONFIGURATION GLOBALE ---
 CREDENTIALS_FILE = "Credentials.json"
 DATASET_ID = "dashboardstrava-grafana.strava_data"
 TABLE_TARGET = "test_table_louis"
 
-API_CONFIG = {
+# Liste des utilisateurs a traiter
+# On associe le "Nom" qui ira dans la BDD avec le "Prefixe" des variables .env
+USERS_TO_SYNC = [
+    {"name": "Louis", "env_prefix": "Louis"},
+    {"name": "Aurelien", "env_prefix": "AURELIEN"}
+]
+
+BASE_API_CONFIG = {
     "auth_url": "https://www.strava.com/oauth/token",
     "activities_url": "https://www.strava.com/api/v3/athlete/activities",
-    "client_id": os.getenv("Louis_CLIENT_ID"),
-    "client_secret": os.getenv("Louis_CLIENT_SECRET"),
-    "refresh_token": os.getenv("Louis_REFRESH_TOKEN"),
     "timeout": 15
 }
 
+def to_epoch(date_str):
+    """Convertit une string ISO en timestamp int."""
+    if not date_str:
+        return None
+    dt = datetime.datetime.fromisoformat(date_str.replace('Z', '+00:00'))
+    return int(dt.timestamp())
+
+def process_user(bq_client, user_config):
+    """Traite le pipeline pour un utilisateur specifique."""
+    athlete_name = user_config["name"]
+    prefix = user_config["env_prefix"]
+    
+    print(f"\n========================================")
+    print(f"TRAITEMENT DE L'UTILISATEUR : {athlete_name}")
+    print(f"========================================")
+
+    # 1. Construction de la config specifique a l'utilisateur
+    user_api_config = BASE_API_CONFIG.copy()
+    user_api_config["client_id"] = os.getenv(f"{prefix}_CLIENT_ID")
+    user_api_config["client_secret"] = os.getenv(f"{prefix}_CLIENT_SECRET")
+    user_api_config["refresh_token"] = os.getenv(f"{prefix}_REFRESH_TOKEN")
+
+    # Verif des cles
+    if not user_api_config["client_id"] or not user_api_config["refresh_token"]:
+        print(f"Erreur : Identifiants manquants dans le .env pour {prefix}")
+        return
+
+    # 2. Analyse Incrementale (Specifique a cet athlete)
+    print("--- ANALYSE INCREMENTALE ---")
+    # Note: on passe athlete_name a la fonction maintenant
+    last_date_str = get_last_activity_date(bq_client, DATASET_ID, TABLE_TARGET, athlete_name)
+    
+    last_epoch = None
+    if last_date_str:
+        print(f"Derniere activite de {athlete_name} en base : {last_date_str}")
+        last_epoch = to_epoch(last_date_str)
+    else:
+        print(f"Aucune donnee pour {athlete_name}. Mode : Chargement INITIAL.")
+
+    # 3. Authentification
+    token = get_access_token(user_api_config)
+    if not token:
+        print(f"Echec authentification pour {athlete_name}")
+        return
+
+    # 4. Recuperation
+    activities = get_strava_activities(token, user_api_config, after_timestamp=last_epoch)
+    
+    if not activities:
+        print(f"Rien de nouveau a importer pour {athlete_name}.")
+        return
+
+    # 5. Transformation
+    print("--- TRANSFORMATION ---")
+    rows_to_insert = []
+    
+    for activity in activities:
+        row = {
+            "activity_id": activity.get("id"),
+            "athlete_name": athlete_name,  # On met le bon nom ici
+            "ingestion_datetime": activity.get("start_date"), 
+            "raw_data": activity 
+        }
+        rows_to_insert.append(row)
+
+    # 6. Envoi
+    load_json_data(bq_client, DATASET_ID, TABLE_TARGET, rows_to_insert)
+
+
 def main():
-    # 1. Connexion BigQuery
+    # Connexion BigQuery unique pour tout le script
     bq_client = get_bigquery_client(CREDENTIALS_FILE)
     if not bq_client:
         return
 
-    # 2. Connexion Strava
-    print("\n--- AUTHENTIFICATION STRAVA ---")
-    token = get_access_token(API_CONFIG)
-    
-    if not token:
-        print("Impossible d'obtenir le token Strava. Arret.")
-        return
-
-    # 3. Recuperation des activites
-    activities_strava = get_all_activities(token, API_CONFIG)
-    
-    if not activities_strava:
-        print("Aucune activite recuperee.")
-        return
-
-    # 4. Preparation des donnees pour BigQuery
-    # On doit transformer le format Strava pour qu'il colle a notre schema de table
-    print("\n--- TRANSFORMATION DES DONNEES ---")
-    rows_to_insert = []
-    current_time = datetime.datetime.now(datetime.timezone.utc).isoformat()
-    
-    # Pour l'exemple, on prend juste les 5 dernieres activites pour ne pas saturer
-    # Si tu veux tout envoyer, retire le [:5]
-    activities_to_process = activities_strava[:5] 
-
-    for activity in activities_to_process:
-        row = {
-            "activity_id": activity.get("id"),
-            "athlete_name": "Louis", # Tu pourras rendre ca dynamique plus tard
-            "ingestion_datetime": current_time,
-            "raw_data": activity # On met tout le JSON Strava ici
-        }
-        rows_to_insert.append(row)
-
-    # 5. Envoi vers BigQuery
-    load_json_data(bq_client, DATASET_ID, TABLE_TARGET, rows_to_insert)
+    # Boucle sur chaque utilisateur defini en haut
+    for user in USERS_TO_SYNC:
+        process_user(bq_client, user)
 
 if __name__ == "__main__":
     main()

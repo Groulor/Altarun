@@ -7,9 +7,6 @@ from google.oauth2 import service_account
 # --- FONCTIONS STRAVA ---
 
 def get_access_token(config):
-    """
-    Recuperation du token via Refresh Token
-    """
     payload = {
         'grant_type': 'refresh_token',
         'refresh_token': config["refresh_token"],
@@ -25,20 +22,23 @@ def get_access_token(config):
         print(f"Erreur Auth : {e}")
         return None
 
-def get_all_activities(token, config):
-    """
-    Boucle sur toutes les pages pour recuperer l'historique complet.
-    """
+def get_strava_activities(token, config, after_timestamp=None):
     headers = {'Authorization': f"Bearer {token}"}
     all_activities = []
     page = 1
     per_page = 200
     
-    print("Debut de l'extraction de TOUTES les activites...")
+    params = {'per_page': per_page}
+    
+    if after_timestamp:
+        print(f"Filtre actif : Recuperation des activites apres le timestamp {after_timestamp}")
+        params['after'] = after_timestamp
+    else:
+        print("Aucun filtre de date : Recuperation complete (Full Load).")
 
     while True:
-        params = {'per_page': per_page, 'page': page}
-
+        params['page'] = page
+        
         try:
             print(f"Demande de la page {page} ...")
             response = requests.get(
@@ -77,25 +77,36 @@ def get_bigquery_client(credentials_path):
     try:
         credentials = service_account.Credentials.from_service_account_file(credentials_path)
         client = bigquery.Client(credentials=credentials, project=credentials.project_id)
-        print(f"Connexion BigQuery reussie : {credentials.project_id}")
         return client
     except Exception as e:
         print(f"ECHEC DE LA CONNEXION BQ : {e}")
         return None
 
-def list_tables(client, dataset_id):
-    print(f"Recherche des tables dans le dataset : {dataset_id} ...")
+def get_last_activity_date(client, dataset_id, table_name, athlete_name):
+    """
+    Cherche la date de l'activite la plus recente POUR UN ATHLETE DONNE.
+    """
+    full_table_id = f"{dataset_id}.{table_name}"
+    
+    # AJOUT DU WHERE clause pour filtrer par nom
+    query = f"""
+        SELECT MAX(ingestion_datetime) as max_date
+        FROM `{full_table_id}`
+        WHERE athlete_name = '{athlete_name}'
+    """
+    
     try:
-        tables = list(client.list_tables(dataset_id))
-        if tables:
-            print("--- TABLES TROUVÉES ---")
-            for table in tables:
-                print(f" - {table.table_id}")
-            print("-----------------------")
-        else:
-            print(f"Aucune table trouvée.")
+        query_job = client.query(query)
+        results = query_job.result()
+        
+        for row in results:
+            if row.max_date:
+                return row.max_date.isoformat()
+            return None
+            
     except Exception as e:
-        print(f"Erreur lors du listing : {e}")
+        # Si la table n'existe pas ou erreur, on renvoie None
+        return None
 
 def load_json_data(client, dataset_id, table_name, data_rows):
     full_table_id = f"{dataset_id}.{table_name}"
@@ -120,6 +131,4 @@ def load_json_data(client, dataset_id, table_name, data_rows):
 
     except Exception as e:
         print(f"Erreur lors du chargement : {e}")
-        if hasattr(e, 'errors'):
-            print(f"Details : {e.errors}")
         return False
