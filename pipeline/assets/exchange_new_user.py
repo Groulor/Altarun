@@ -22,7 +22,7 @@ def get_initial_tokens():
         print(f"Ton REFRESH_TOKEN (à garder précieusement) : {data['refresh_token']}")
         print(f"Ton Access Token actuel : {data['access_token']}")
     else:
-        print("❌ Erreur :", response.json())
+        print(" Erreur :", response.json())
 
 if __name__ == "__main__":
     get_initial_tokens()
