@@ -30,7 +30,7 @@ from assets.strava_ELT_functions import (
 load_dotenv()
 
 # --- CONFIGURATION GLOBALE ---
-CREDENTIALS_FILE = "Credentials.json"
+CREDENTIALS_FILE = "credentials.json"
 DATASET_ID = "dashboardstrava-grafana.strava_data"
 TABLE_TARGET = "raw_activites"
 
