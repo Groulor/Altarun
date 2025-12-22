@@ -25,7 +25,8 @@ from assets.strava_ELT_functions import (
     get_strava_activities, 
     get_bigquery_client, 
     get_last_activity_date,
-    load_json_data
+    load_json_data,
+    inject_timestamp
 )
 
 load_dotenv()
@@ -60,7 +61,7 @@ def to_epoch(date_str):
     """Convertit une string ISO en timestamp int."""
     if not date_str:
         return None
-    dt = datetime.datetime.fromisoformat(date_str.replace('Z', '+00:00'))
+    dt = datetime.fromisoformat(date_str.replace('Z', '+00:00'))
     return int(dt.timestamp())
 
 def process_user(bq_client, user_config):
@@ -133,6 +134,8 @@ def main():
     # Boucle sur chaque utilisateur defini en haut
     for user in USERS_TO_SYNC:
         process_user(bq_client, user)
+    inject_timestamp(bq_client, DATASET_ID, "elt_executions", [{"execution_ts": datetime.utcnow().isoformat()}])
+    
 
 if __name__ == "__main__":
     main()

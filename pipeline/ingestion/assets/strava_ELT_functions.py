@@ -135,3 +135,26 @@ def load_json_data(client, dataset_id, table_name, data_rows):
     except Exception as e:
         logger.error(f"Erreur lors du chargement : {e}")
         return False
+
+def inject_timestamp(client, dataset_id, table_name, data_rows):
+    full_table_id = f"{dataset_id}.{table_name}"
+    logger.info(f"--- INSCRIPTION DU TIMESTAMP D'EXECUTION---")
+    job_config = bigquery.LoadJobConfig(
+        source_format=bigquery.SourceFormat.NEWLINE_DELIMITED_JSON,
+        write_disposition=bigquery.WriteDisposition.WRITE_APPEND,
+    )
+
+    try:
+        job = client.load_table_from_json(
+            data_rows, 
+            full_table_id, 
+            job_config=job_config
+        )
+        job.result() 
+        logger.info(f"Succes : Chargement termine.")
+        return True
+
+    except Exception as e:
+        logger.error(f"Erreur lors du chargement : {e}")
+        return False
+    
