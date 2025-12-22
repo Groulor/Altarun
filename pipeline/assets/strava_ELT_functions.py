@@ -4,6 +4,9 @@ import requests
 from google.cloud import bigquery
 from google.oauth2 import service_account
 
+import logging
+logger = logging.getLogger(__name__)
+
 # --- FONCTIONS STRAVA ---
 
 def get_access_token(config):
@@ -19,7 +22,7 @@ def get_access_token(config):
         response.raise_for_status()
         return response.json().get("access_token")
     except Exception as e:
-        print(f"Erreur Auth : {e}")
+        logger.error(f"Erreur Auth : {e}")
         return None
 
 def get_strava_activities(token, config, after_timestamp=None):
@@ -31,16 +34,16 @@ def get_strava_activities(token, config, after_timestamp=None):
     params = {'per_page': per_page}
     
     if after_timestamp:
-        print(f"Filtre actif : Recuperation des activites apres le timestamp {after_timestamp}")
+        logger.info(f"Filtre actif : Recuperation des activites apres le timestamp {after_timestamp}")
         params['after'] = after_timestamp
     else:
-        print("Aucun filtre de date : Recuperation complete (Full Load).")
+        logger.info("Aucun filtre de date : Recuperation complete (Full Load).")
 
     while True:
         params['page'] = page
         
         try:
-            print(f"Demande de la page {page} ...")
+            logger.info(f"Demande de la page {page} ...")
             response = requests.get(
                 config["activities_url"], 
                 headers=headers, 
@@ -52,17 +55,17 @@ def get_strava_activities(token, config, after_timestamp=None):
             data = response.json()
             
             if not data:
-                print("Fin de la pagination.")
+                logger.info("Fin de la pagination.")
                 break
             
             all_activities.extend(data)
-            print(f" -> {len(data)} activites recuperees sur cette page.")
+            logger.info(f" -> {len(data)} activites recuperees sur cette page.")
             
             page += 1
             time.sleep(0.1)
 
         except requests.exceptions.RequestException as e:
-            print(f"Erreur lors de la recuperation de la page {page}: {e}")
+            logger.error(f"Erreur lors de la recuperation de la page {page}: {e}")
             break
             
     return all_activities
@@ -71,7 +74,7 @@ def get_strava_activities(token, config, after_timestamp=None):
 
 def get_bigquery_client(credentials_path):
     if not os.path.exists(credentials_path):
-        print(f"Erreur : Le fichier {credentials_path} est introuvable.")
+        logger.error(f"Erreur : Le fichier {credentials_path} est introuvable.")
         return None
 
     try:
@@ -79,7 +82,7 @@ def get_bigquery_client(credentials_path):
         client = bigquery.Client(credentials=credentials, project=credentials.project_id)
         return client
     except Exception as e:
-        print(f"ECHEC DE LA CONNEXION BQ : {e}")
+        logger.error(f"ECHEC DE LA CONNEXION BQ : {e}")
         return None
 
 def get_last_activity_date(client, dataset_id, table_name, athlete_name):
@@ -110,9 +113,9 @@ def get_last_activity_date(client, dataset_id, table_name, athlete_name):
 
 def load_json_data(client, dataset_id, table_name, data_rows):
     full_table_id = f"{dataset_id}.{table_name}"
-    print(f"--- ENVOI VERS BIGQUERY ---")
-    print(f"Cible : {full_table_id}")
-    print(f"Nombre de lignes a inserer : {len(data_rows)}")
+    logger.info(f"--- ENVOI VERS BIGQUERY ---")
+    logger.info(f"Cible : {full_table_id}")
+    logger.info(f"Nombre de lignes a inserer : {len(data_rows)}")
 
     job_config = bigquery.LoadJobConfig(
         source_format=bigquery.SourceFormat.NEWLINE_DELIMITED_JSON,
@@ -126,9 +129,9 @@ def load_json_data(client, dataset_id, table_name, data_rows):
             job_config=job_config
         )
         job.result() 
-        print(f"Succes : Chargement termine.")
+        logger.info(f"Succes : Chargement termine.")
         return True
 
     except Exception as e:
-        print(f"Erreur lors du chargement : {e}")
+        logger.error(f"Erreur lors du chargement : {e}")
         return False
