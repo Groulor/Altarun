@@ -29,8 +29,16 @@ from assets.strava_ELT_functions import (
 
 load_dotenv()
 
+
+# On récupère le chemin du dossier où se trouve CE fichier (main.py)
+# Que tu lances le script depuis la racine, le dossier ingestion ou la lune, ça sera toujours bon.
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+#On construit le chemin complet vers le JSON
+CREDENTIALS_FILE = os.path.join(BASE_DIR, "credentials.json")
+
+
 # --- CONFIGURATION GLOBALE ---
-CREDENTIALS_FILE = "credentials.json"
 DATASET_ID = "dashboardstrava-grafana.strava_data"
 TABLE_TARGET = "raw_activities"
 
