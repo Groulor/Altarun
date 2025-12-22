@@ -20,3 +20,13 @@ strava_elt:  # <--- Ce nom est important pour l'étape 3
       keyfile: "D:\\Aurelien\\Documents\\GitHub\\StravaProject-ELT\\transformation\\credentials.json" # <--- METTRE LE VRAI CHEMIN
       timeout_seconds: 300
       location: EU
+
+    dev_louis:
+      type: bigquery
+      method: service-account
+      project: dashboardstrava-grafana
+      dataset: strava_data
+      threads: 1
+      keyfile: "C:\\VS Code\\Python\\StravaProject-ELT\\transformation\\Credentials.json" # <--- METTRE LE VRAI CHEMIN
+      timeout_seconds: 300
+      location: EU
