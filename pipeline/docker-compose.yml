@@ -1,10 +1,19 @@
 
 services:
-  strava_elt:
+  strava_elt_ingestion:
     build: ./ingestion
-    container_name: strava_elt
+    container_name: strava_elt_ingestion
     env_file:
       - ingestion/.env
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m" #On fait des fichiers de logs de 10mo
+        max-file: "3" #On conserve que 3 fichiers de logs
+    
+  strava_elt_transformation:
+    build: ./transformation
+    container_name: strava_elt_transformation
     logging:
       driver: "json-file"
       options:
