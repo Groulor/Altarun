@@ -1,7 +1,7 @@
 version: 2
 
 models:
-  - name: stg_strava_activities
+  - name: stg_strava_activities2
     description: "Vue nettoyée et aplatie des activités Strava issues du JSON."
     columns:
       - name: activity_id

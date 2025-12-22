@@ -5,5 +5,5 @@ sources:
     database: dashboardstrava-grafana  # Ton ID Projet Google (vérifie que c'est le bon)
     schema: strava_data         # Ton Dataset BigQuery
     tables:
-      - name: test_table_louis    # Le nom de ta table brute dans BigQuery
-      # Si tu utilises encore 'test_table_louis', remplace 'raw_activities' par 'test_table_louis' ici
+      - name: table_activites    ## <--- LE NOM PROPRE (Surnom)
+        identifier: test_table_aurelien # (Optionnel) <--- LE VRAI NOM (Moche) dans BigQuery

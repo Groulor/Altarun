@@ -3,7 +3,7 @@
 ) }}
 
 WITH source AS (
-    SELECT * FROM {{ source('strava_source', 'test_table_louis') }}
+    SELECT * FROM {{ source('strava_source', 'table_activites') }}
 ),
 
 cleaned AS (
