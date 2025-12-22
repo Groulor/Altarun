@@ -3,6 +3,7 @@ import sys
 import os
 import datetime
 from dotenv import load_dotenv
+from datetime import datetime
 
 # Configuration du Logger
 # Cela force les logs à sortir sur stdout (ce que Docker écoute)
@@ -113,7 +114,8 @@ def process_user(bq_client, user_config):
             "activity_id": activity.get("id"),
             "athlete_name": athlete_name,  # On met le bon nom ici
             "ingestion_datetime": activity.get("start_date"), 
-            "raw_data": activity 
+            "raw_data": activity,
+            "created_at": datetime.utcnow().isoformat()
         }
         rows_to_insert.append(row)
 
