@@ -1,0 +1,21 @@
+version: 2
+
+models:
+  - name: stg_strava_activities
+    description: "Vue nettoyée et aplatie des activités Strava issues du JSON."
+    columns:
+      - name: activity_id
+        description: "L'identifiant unique Strava."
+        tests:
+          - unique
+          - not_null
+
+      - name: distance_km
+        description: "La distance totale en kilomètres."
+        tests:
+          - not_null
+
+      - name: start_date
+        description: "La date de début de l'activité."
+        tests:
+          - not_null
