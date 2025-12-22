@@ -7,7 +7,7 @@ strava_elt:  # <--- Ce nom est important pour l'étape 3
       project: dashboardstrava-grafana
       dataset: strava_data
       threads: 1
-      keyfile: "/app/ingestion/credentials.json" # <--- METTRE LE VRAI CHEMIN
+      keyfile: "/app/credentials.json" # <--- METTRE LE VRAI CHEMIN
       timeout_seconds: 300
       location: EU
 
@@ -17,6 +17,6 @@ strava_elt:  # <--- Ce nom est important pour l'étape 3
       project: dashboardstrava-grafana
       dataset: strava_data
       threads: 1
-      keyfile: "D:\\Aurelien\\Documents\\GitHub\\StravaProject-ELT\\ingestion\\credentials.json" # <--- METTRE LE VRAI CHEMIN
+      keyfile: "D:\\Aurelien\\Documents\\GitHub\\StravaProject-ELT\\transformation\\credentials.json" # <--- METTRE LE VRAI CHEMIN
       timeout_seconds: 300
       location: EU
