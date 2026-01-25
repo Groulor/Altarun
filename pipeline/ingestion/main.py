@@ -4,6 +4,7 @@ import os
 import datetime
 from dotenv import load_dotenv
 from datetime import datetime
+import requests
 
 # Configuration du Logger
 # Cela force les logs à sortir sur stdout (ce que Docker écoute)
@@ -41,21 +42,28 @@ CREDENTIALS_FILE = os.path.join(BASE_DIR, "credentials.json")
 
 
 # --- CONFIGURATION GLOBALE ---
-DATASET_ID = "dashboardstrava-grafana.strava_data"
-TABLE_TARGET = "raw_activities_copy"
+# BigQuery
+DATASET_ID = os.getenv("BIGQUERY_DATASET_ID")
+TABLE_TARGET = os.getenv("BIGQUERY_TABLE")
 
-# Liste des utilisateurs a traiter
-# On associe le "Nom" qui ira dans la BDD avec le "Prefixe" des variables .env
-USERS_TO_SYNC = [
-    {"name": "Louis", "env_prefix": "LOUIS"},
-    {"name": "Aurelien", "env_prefix": "AURELIEN"}
-]
+# Strava API
+CLIENT_ID = os.getenv("STRAVA_CLIENT_ID")
+CLIENT_SECRET = os.getenv("STRAVA_CLIENT_SECRET")
 
 BASE_API_CONFIG = {
     "auth_url": "https://www.strava.com/oauth/token",
     "activities_url": "https://www.strava.com/api/v3/athlete/activities",
+    'client_id': CLIENT_ID,
+    'client_secret': CLIENT_SECRET,
     "timeout": 15
 }
+
+api_url=os.getenv("APP_API_URL")
+
+response = requests.get(f"{api_url}/etl/stravausers")
+
+USERS_TO_SYNC = response.json()
+
 
 def to_epoch(date_str):
     """Convertit une string ISO en timestamp int."""
@@ -66,20 +74,18 @@ def to_epoch(date_str):
 
 def process_user(bq_client, user_config):
     """Traite le pipeline pour un utilisateur specifique."""
-    athlete_name = user_config["name"]
-    prefix = user_config["env_prefix"]
+    athlete_name = user_config["username"]
+    strava_id = user_config["strava_id"]
     
-    logger.info(f"--- TRAITEMENT DE L'UTILISATEUR : {athlete_name} ---")
+    logger.info(f"--- TRAITEMENT DE L'UTILISATEUR : {athlete_name} ({strava_id}) ---")
 
     # 1. Construction de la config specifique a l'utilisateur
     user_api_config = BASE_API_CONFIG.copy()
-    user_api_config["client_id"] = os.getenv(f"{prefix}_CLIENT_ID")
-    user_api_config["client_secret"] = os.getenv(f"{prefix}_CLIENT_SECRET")
-    user_api_config["refresh_token"] = os.getenv(f"{prefix}_REFRESH_TOKEN")
+    user_api_config["refresh_token"] = user_config["refresh_token"]
 
     # Verif des cles
     if not user_api_config["client_id"] or not user_api_config["refresh_token"]:
-        logger.error(f"Erreur : Identifiants manquants dans le .env pour {prefix}")
+        logger.error(f"Erreur : Identifiants manquants ou invalides pour {athlete_name} ({strava_id})")
         return
 
     # 2. Analyse Incrementale (Specifique a cet athlete)
@@ -96,7 +102,7 @@ def process_user(bq_client, user_config):
     # 3. Authentification
     token = get_access_token(user_api_config)
     if not token:
-        logger.error(f"Echec authentification pour {athlete_name}")
+        logger.error(f"Echec authentification pour {athlete_name} ({strava_id})")
         return
 
     # 4. Recuperation
@@ -113,7 +119,7 @@ def process_user(bq_client, user_config):
     for activity in activities:
         row = {
             "activity_id": activity.get("id"),
-            "athlete_name": athlete_name,  # On met le bon nom ici
+            "athlete_name": strava_id,  # On met le bon nom ici
             "ingestion_datetime": activity.get("start_date"), 
             "raw_data": activity,
             "created_at": datetime.utcnow().isoformat()
@@ -123,7 +129,7 @@ def process_user(bq_client, user_config):
     # 6. Envoi
     logger.info(f"Insertion de {len(rows_to_insert)} lignes dans BigQuery.")
     load_json_data(bq_client, DATASET_ID, TABLE_TARGET, rows_to_insert)
-    logger.info(f"Import termine pour {athlete_name}.")
+    logger.info(f"Import termine pour {athlete_name} ({strava_id}).")
 
 def main():
     # Connexion BigQuery unique pour tout le script
@@ -135,7 +141,7 @@ def main():
     for user in USERS_TO_SYNC:
         process_user(bq_client, user)
     inject_timestamp(bq_client, DATASET_ID, "elt_executions", [{"execution_ts": datetime.utcnow().isoformat()}])
-    
+
 
 if __name__ == "__main__":
     main()
