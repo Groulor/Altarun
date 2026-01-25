@@ -93,9 +93,9 @@ def get_last_activity_date(client, dataset_id, table_name, athlete_name):
     
     # AJOUT DU WHERE clause pour filtrer par nom
     query = f"""
-        SELECT MAX(ingestion_datetime) as max_date
+        SELECT MAX(activity_datetime) as max_date
         FROM `{full_table_id}`
-        WHERE athlete_name = '{athlete_name}'
+        WHERE athlete_id = {athlete_name}
     """
     
     try:

@@ -11,11 +11,11 @@ cleaned AS (
         -- Identifiants & Technique
         SAFE_CAST(JSON_VALUE(raw_data.id) AS STRING) as activity_id,
         SAFE_CAST(JSON_VALUE(raw_data.external_id) AS STRING) as external_id,
-        athlete_name, -- Vient de ton script Python
+        athlete_id,
         
         -- Dates de gestion
-        ingestion_datetime, -- Vient de ton script Python
-        created_at,         -- Vient de ton script Python (Nouvelle colonne !)
+        activity_datetime,
+        created_at,
 
         -- Textes & Catégories
         JSON_VALUE(raw_data.name) as activity_name,

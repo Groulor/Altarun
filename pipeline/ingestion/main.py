@@ -91,7 +91,7 @@ def process_user(bq_client, user_config):
     # 2. Analyse Incrementale (Specifique a cet athlete)
     logger.info("ANALYSE INCREMENTALE")
     # Note: on passe athlete_name a la fonction maintenant
-    last_date_str = get_last_activity_date(bq_client, DATASET_ID, TABLE_TARGET, athlete_name)
+    last_date_str = get_last_activity_date(bq_client, DATASET_ID, TABLE_TARGET, strava_id)
     
     last_epoch = None
     if last_date_str:
@@ -119,8 +119,8 @@ def process_user(bq_client, user_config):
     for activity in activities:
         row = {
             "activity_id": activity.get("id"),
-            "athlete_name": strava_id,  # On met le bon nom ici
-            "ingestion_datetime": activity.get("start_date"), 
+            "athlete_id": strava_id, 
+            "activity_datetime": activity.get("start_date"), 
             "raw_data": activity,
             "created_at": datetime.utcnow().isoformat()
         }
