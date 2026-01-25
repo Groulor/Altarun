@@ -6,4 +6,4 @@ sources:
     schema: strava_data         # Ton Dataset BigQuery
     tables:
       - name: table_activites    ## <--- LE NOM PROPRE (Surnom)
-        identifier: raw_activities2 # (Optionnel) <--- LE VRAI NOM (Moche) dans BigQuery
+        identifier: raw_activities # (Optionnel) <--- LE VRAI NOM (Moche) dans BigQuery
