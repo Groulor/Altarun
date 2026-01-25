@@ -42,7 +42,7 @@ CREDENTIALS_FILE = os.path.join(BASE_DIR, "credentials.json")
 
 # --- CONFIGURATION GLOBALE ---
 DATASET_ID = "dashboardstrava-grafana.strava_data"
-TABLE_TARGET = "raw_activities"
+TABLE_TARGET = "raw_activities_copy"
 
 # Liste des utilisateurs a traiter
 # On associe le "Nom" qui ira dans la BDD avec le "Prefixe" des variables .env
