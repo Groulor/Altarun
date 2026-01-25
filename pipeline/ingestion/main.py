@@ -82,6 +82,8 @@ def process_user(bq_client, user_config):
     # 1. Construction de la config specifique a l'utilisateur
     user_api_config = BASE_API_CONFIG.copy()
     user_api_config["refresh_token"] = user_config["refresh_token"]
+    user_api_config['access_token'] = user_config.get('access_token')
+    user_api_config['expires_at'] = user_config.get('expires_at')
 
     # Verif des cles
     if not user_api_config["client_id"] or not user_api_config["refresh_token"]:
@@ -100,7 +102,15 @@ def process_user(bq_client, user_config):
     else:
         logger.info(f"Aucune donnee pour {athlete_name}. Mode : Chargement INITIAL.")
     # 3. Authentification
-    token = get_access_token(user_api_config)
+    if user_api_config.get('expires_at') and user_api_config.get('access_token'):
+        if user_api_config['expires_at'] > int(datetime.now().timestamp()):
+            logger.info("Le token d'acces est toujours valide.")
+            token = user_api_config['access_token']
+        else:
+            logger.info("Le token d'acces a expire. Obtention d'un nouveau token.")
+            token, expires_at = get_access_token(user_api_config)
+            requests.put(f"{api_url}/etl/stravausers", json={'username': athlete_name, 'access_token': token, 'expires_at': expires_at})
+
     if not token:
         logger.error(f"Echec authentification pour {athlete_name} ({strava_id})")
         return

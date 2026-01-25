@@ -20,7 +20,7 @@ def get_access_token(config):
     try:
         response = requests.post(config["auth_url"], data=payload, timeout=config["timeout"])
         response.raise_for_status()
-        return response.json().get("access_token")
+        return response.json().get("access_token"), response.json().get("expires_at")
     except Exception as e:
         logger.error(f"Erreur Auth : {e}")
         return None
