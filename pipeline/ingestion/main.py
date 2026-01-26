@@ -59,8 +59,9 @@ BASE_API_CONFIG = {
 }
 
 api_url=os.getenv("APP_API_URL")
-
-response = requests.get(f"{api_url}/etl/stravausers")
+api_token=os.getenv("API_TOKEN")
+headers={'Authorization': f'Bearer {api_token}'}
+response = requests.get(f"{api_url}/etl/stravausers", headers=headers)
 
 USERS_TO_SYNC = response.json()
 
@@ -109,7 +110,7 @@ def process_user(bq_client, user_config):
         else:
             logger.info("Le token d'acces a expire. Obtention d'un nouveau token.")
             token, expires_at = get_access_token(user_api_config)
-            requests.put(f"{api_url}/etl/stravausers", json={'username': athlete_name, 'access_token': token, 'expires_at': expires_at})
+            requests.put(f"{api_url}/etl/stravausers", json={'username': athlete_name, 'access_token': token, 'expires_at': expires_at}, headers=headers)
 
     if not token:
         logger.error(f"Echec authentification pour {athlete_name} ({strava_id})")
