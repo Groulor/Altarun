@@ -1,10 +1,18 @@
 
+networks:
+  local-network:
+    external: true
+    name: docker-stack_local-network
+
 services:
   strava_elt_ingestion:
     build: ./ingestion
     container_name: strava_elt_ingestion
     env_file:
       - ingestion/.env
+    networks:
+      local-network:
+        ipv4_address: 172.20.10.3
     logging:
       driver: "json-file"
       options:
