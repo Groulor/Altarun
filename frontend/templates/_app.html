@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Altarun - {% block title %}{% endblock %}</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='images/Logo.svg') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/profile.css') }}">
+    {% block extra_css %}{% endblock %}
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/glass.css') }}">
+</head>
+{% set name = first_name or current_user.id %}
+{% set parts = current_user.id.replace('_', ' ').replace('.', ' ').split() %}
+{% set initials = (name[:1] ~ (parts[1][:1] if parts|length > 1 else '')) | upper %}
+<body class="app-page {% block body_class %}{% endblock %}">
+    <!-- Habillage du mode présentation (cadre iPad), masqué en usage normal -->
+    <div class="poster" aria-hidden="true">
+        <div class="poster-word">ALTARUN</div>
+        <div class="poster-caption"><strong>Altarun</strong><span>Training OS</span></div>
+        <div class="poster-tags">Dashboard · Studio KPI · Coach IA<br>Données synchronisées depuis Strava</div>
+    </div>
+
+    <div class="device">
+        <div id="app" class="app"
+             data-settings-url="{{ url_for('settings') }}" data-logout-url="{{ url_for('logout') }}"
+             data-coach-url="{{ url_for('coach') }}" data-clubs-url="{{ url_for('clubs') }}"
+             data-index-url="{{ url_for('index') }}" data-source="{{ url_for('dashboard_data') }}">
+
+            <!-- Barre du haut -->
+            <header class="topbar">
+                <a class="brand" href="{{ url_for('index') }}" aria-label="Altarun, accueil">
+                    <span class="brand-mark"><img src="{{ url_for('static', filename='images/Logo.svg') }}" alt=""></span>
+                    <span class="brand-name">Altarun<i>.</i></span>
+                </a>
+                <div class="search" role="search">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
+                    <input id="app-search" type="search" autocomplete="off" placeholder="Rechercher une séance…" aria-label="Rechercher" aria-autocomplete="list">
+                    <kbd>/</kbd>
+                </div>
+                <div class="topbar-space"></div>
+                {% block toolbar %}{% endblock %}
+                <button type="button" class="icon-btn" id="theme-btn" aria-label="Changer d'ambiance" aria-haspopup="true" aria-expanded="false">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.6-1 1.1-1.9-.6-1-.2-2.3 1.1-2.3H17a4 4 0 0 0 4-4c0-5.2-4-9.8-9-9.8z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7" r="1.2"/><circle cx="15.5" cy="7.5" r="1.2"/></svg>
+                </button>
+                <button type="button" class="icon-btn has-dot" id="notif-btn" aria-label="Notifications" aria-haspopup="true" aria-expanded="false">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
+                </button>
+                <button type="button" class="user-chip" id="user-btn" aria-haspopup="true" aria-expanded="false">
+                    <span class="avatar">{{ initials }}</span>
+                    <span class="user-text"><b>{{ name }}{% if parts|length > 1 %} {{ parts[1][:1] | upper }}.{% endif %}</b><small>Athlète · 5 sports</small></span>
+                </button>
+            </header>
+
+            <!-- Rail de navigation -->
+            <nav class="side-rail" aria-label="Navigation principale">
+                <a href="{{ url_for('index') }}" class="rail-link{% if active == 'index' %} active" aria-current="page{% endif %}" data-label="Tableau de bord">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>
+                    <span class="sr-only">Tableau de bord</span>
+                </a>
+                <a href="{{ url_for('coach') }}" class="rail-link{% if active == 'coach' %} active" aria-current="page{% else %} has-dot{% endif %}" data-label="Coach IA">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18.5V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H8.5z"/><path d="M9 9.5h6M9 12.5h4"/></svg>
+                    <span class="sr-only">Coach IA</span>
+                </a>
+                <a href="{{ url_for('clubs') }}" class="rail-link{% if active == 'clubs' %} active" aria-current="page{% endif %}" data-label="Espace Clubs">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 13.6A5.5 5.5 0 0 1 20.5 19"/></svg>
+                    <span class="sr-only">Espace Clubs</span>
+                </a>
+                <a href="{{ url_for('settings') }}" class="rail-link{% if active == 'settings' %} active" aria-current="page{% endif %}" data-label="Compte & Strava">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg>
+                    <span class="sr-only">Compte & Strava</span>
+                </a>
+                {% if is_admin %}
+                <a href="{{ url_for('admin') }}" class="rail-link" data-label="Administration">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/></svg>
+                    <span class="sr-only">Administration</span>
+                </a>
+                {% endif %}
+                <span class="rail-sep" aria-hidden="true"></span>
+                <a href="{{ url_for('logout') }}" class="rail-link" data-label="Déconnexion">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg>
+                    <span class="sr-only">Déconnexion</span>
+                </a>
+            </nav>
+
+{% block page %}{% endblock %}
+        </div>
+    </div>
+
+    {% block modals %}{% endblock %}
+    <script src="{{ url_for('static', filename='js/profile.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/metrics.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/scenery.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/backdrop.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/weather.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/shell.js') }}"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

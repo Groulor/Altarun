@@ -577,3 +577,54 @@ body.framed .viz-tooltip { font-size: 12px; }
 .map-pin.flat .map-pin-tag em { display: none; }
 /* Lieux couverts (salle, piscine) : voile du fond allégé, l'éclairage intérieur reste lumineux */
 .app.scene-indoor .map-shade { opacity: 0.55; transition: opacity 0.3s; }
+
+/* ==========================================================================
+   Pages secondaires (Coach IA, Clubs, Compte) : même coque, contenu en verre
+   ========================================================================== */
+.page {
+    position: absolute; z-index: 3; top: var(--top); bottom: var(--pad); left: calc(var(--pad) + var(--rail) + 18px); right: var(--pad);
+    display: flex; flex-direction: column; gap: 14px; min-height: 0;
+}
+.page.is-loading .page-body { opacity: 0; }
+.page-body { flex: 1; min-height: 0; transition: opacity 0.35s; }
+.page-head { flex: none; }
+.greeting h1 em { font-style: normal; color: var(--ink-2); }
+/* boutons et champs communs */
+.primary-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 42px; padding: 0 18px; border-radius: 999px; border: 0;
+    background: var(--accent); color: var(--accent-ink); font: 500 13.5px var(--font); cursor: pointer; text-decoration: none; white-space: nowrap;
+}
+.primary-btn:hover { background: color-mix(in srgb, var(--accent) 86%, #fff); }
+.primary-btn.wide { width: 100%; }
+.ghost-btn.danger { color: var(--neg); border-color: color-mix(in srgb, var(--neg) 35%, transparent); }
+.field-label { display: block; margin: 0 0 6px 2px; font-size: 12px; color: var(--ink-3); }
+.field {
+    width: 100%; box-sizing: border-box; height: 44px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.05); color: var(--ink); font: 15px var(--font); outline: none;
+}
+.field:focus { border-color: var(--accent-line); background: rgba(255, 255, 255, 0.08); }
+.field::placeholder { color: var(--ink-3); }
+.toast { padding: 11px 16px; border-radius: 14px; font-size: 13px; margin-bottom: 12px; border: 1px solid; }
+.toast-ok { background: var(--accent-soft); border-color: var(--accent-line); color: var(--ink); }
+.toast-error { background: color-mix(in srgb, var(--neg) 12%, transparent); border-color: color-mix(in srgb, var(--neg) 35%, transparent); color: var(--ink); }
+/* modales en verre */
+.modal-overlay {
+    position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px;
+    background: color-mix(in srgb, var(--bg) 55%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.modal-overlay[hidden] { display: none; }
+.modal-content {
+    width: min(440px, 100%); padding: 22px; border-radius: 26px; box-sizing: border-box;
+    background: var(--glass-strong); border: 1px solid var(--hi); color: var(--ink); font-family: var(--font);
+    backdrop-filter: blur(36px) saturate(150%); -webkit-backdrop-filter: blur(36px) saturate(150%);
+    box-shadow: 0 40px 90px -30px rgba(0, 0, 0, 0.85);
+}
+.modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.modal-header h2 { margin: 0; font-size: 20px; font-weight: 400; letter-spacing: -0.01em; }
+.modal-text { margin: 0 0 14px; font-size: 13.5px; color: var(--ink-2); }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+@media (max-width: 980px) {
+    .page { position: relative; top: auto; bottom: auto; left: auto; right: auto; padding: 16px 14px 28px; }
+}
+.page-bg { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.page-pins { z-index: 1; }

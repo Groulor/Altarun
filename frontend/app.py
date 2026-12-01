@@ -211,7 +211,8 @@ def clubs():
     context["strava_login_url"] = URL_LOGIN_STRAVA
     
     context["is_admin"] = infos.get("is_admin", False)
-    
+    context["first_name"] = infos.get("first_name", "")
+
     if request.method=="POST":
         action = request.form.get("action")
         if action == "join_club": # Rejoindre un club via code
@@ -274,6 +275,7 @@ def coach():
     context["is_admin"] = infos.get("is_admin", False)
     context["is_strava_connected"] = infos.get("is_strava_connected", False)
     context["strava_login_url"] = URL_LOGIN_STRAVA
+    context["first_name"] = infos.get("first_name", "")
     return render_template('coach.html', **context)
 
 @app.route('/logout')

@@ -254,7 +254,7 @@
         if (msg.day) return h("div", { class: "coach-day" }, h("span", {}, msg.day));
         const isMe = msg.from === "me";
         return h("div", { class: `coach-msg ${isMe ? "me" : "bot"}` },
-            isMe ? null : h("div", { class: "coach-avatar", "aria-hidden": "true" }, "A"),
+            isMe ? null : h("div", { class: "coach-avatar", "aria-hidden": "true" }, "IA"),
             h("div", { class: "coach-bubble" }, ...msg.nodes, h("div", { class: "coach-time" }, msg.time)));
     }
 
@@ -309,7 +309,7 @@
             busy = true; send.disabled = true;
             log.appendChild(bubble({ from: "me", time: nowTime(), nodes: [rich(text.trim())] }));
             input.value = ""; input.style.height = "";
-            const typing = h("div", { class: "coach-msg bot" }, h("div", { class: "coach-avatar", "aria-hidden": "true" }, "A"), h("div", { class: "coach-bubble coach-typing" }, h("span", {}), h("span", {}), h("span", {})));
+            const typing = h("div", { class: "coach-msg bot" }, h("div", { class: "coach-avatar", "aria-hidden": "true" }, "IA"), h("div", { class: "coach-bubble coach-typing" }, h("span", {}), h("span", {}), h("span", {})));
             log.appendChild(typing); scrollDown(log);
             await new Promise((r) => setTimeout(r, 1100));
             typing.remove();
@@ -332,7 +332,7 @@
         const reset = h("button", { type: "button", class: "coach-reset", title: "Réinitialiser la conversation", "aria-label": "Réinitialiser la conversation", onclick: () => render(root) }, "↺");
         const chat = h("section", { class: "coach-chat" },
             h("header", { class: "coach-head" },
-                h("div", { class: "coach-avatar big", "aria-hidden": "true" }, "A"),
+                h("div", { class: "coach-avatar big", "aria-hidden": "true" }, "IA"),
                 h("div", {}, h("strong", {}, "Coach Altarun"), h("span", { class: "coach-status" }, `Basé sur tes ${F.fr(c.D.acts.length)} activités · mis à jour ce matin`)),
                 reset),
             log, chips, form);
