@@ -67,6 +67,12 @@
     function dropShadow(g, draw, dx = 4, dy = 5, a = 0.28) {
         g.save(); g.translate(dx, dy); g.fillStyle = `rgba(0,0,0,${a})`; draw(); g.fill(); g.restore();
     }
+    /** Palette des lieux couverts : ni la météo ni la saison ne changent une piscine ou une halle. */
+    const INDOOR = {
+        grass: [50, 88, 38], grassHi: [104, 146, 66], fairway: [88, 134, 56], green: [104, 156, 70], sand: [218, 200, 156],
+        clay: [190, 98, 60], hard: [48, 98, 150], concrete: [196, 196, 188], water: [22, 76, 106], waterHi: [88, 168, 198],
+        rock: [186, 174, 152], roof: [150, 84, 64],
+    };
     const toWorld = (cx, cy, rot) => (x, y) => [cx + x * Math.cos(rot) - y * Math.sin(rot), cy + x * Math.sin(rot) + y * Math.cos(rot)];
 
     // =====================================================================
@@ -179,16 +185,23 @@
     // Tennis : court en terre battue au soleil rasant (ombres longues)
     // =====================================================================
     function tennis(g, c) {
-        const { a, sc, W, H } = c;
+        const { a, W, H } = c;
+        // Couvert quand il pleut ou hors saison (thème « covered ») ; ?tennis=couvert|exterieur pour la démo
+        let indoor = !!(c.theme && c.theme.covered);
+        try { const q = new URLSearchParams(location.search).get("tennis"); if (q) indoor = q === "couvert"; } catch (e) { /* ignoré */ }
+        const sc = indoor ? INDOOR : c.sc;
         const EL = 36.58, EW = 18.29, DL = 23.77, DW = 10.97, SW = 8.23, SL = 6.4;
         const R = rand(57);
-        const k = { rot: -0.05, s: (a.h * 0.84) / (EW + 4), cy: 0.54 };
+        // dehors : le court entier ; en salle : gros plan lumineux, comme la piscine
+        const k = indoor ? { rot: -0.03, s: (a.h * 1.0) / EW, cy: 0.55 } : { rot: -0.05, s: (a.h * 0.84) / (EW + 4), cy: 0.54 };
         const s = k.s, rot = k.rot;
-        const C = [a.x + (EL / 2 + 2) * s + a.w * 0.02, a.y + a.h * k.cy];
+        const C = indoor ? [a.x + a.w * 0.62, a.y + a.h * k.cy] : [a.x + (EL / 2 + 2) * s + a.w * 0.02, a.y + a.h * k.cy];
         const W2 = toWorld(C[0], C[1], rot);
         const lw = Math.max(1.3, 0.06 * s);
         const clayHi = mix(sc.clay, [255, 228, 200], 0.16), clayLo = shade(sc.clay, 0.86);
-        const sun = [5.2, 2.4]; // ombre portée (m) : soleil bas à l'ouest-nord-ouest
+        const sun = indoor ? [0, 0] : [5.2, 2.4]; // ombre portée (m) : soleil bas à l'ouest-nord-ouest
+        // dehors : une ombre longue ; dans la halle : quatre ombres courtes (éclairage zénithal)
+        const shadows = indoor ? [[0.45, 0.45], [-0.45, 0.45], [0.45, -0.45], [-0.45, -0.45]] : [sun];
 
         const box = (x, y, w, h) => { g.beginPath(); g.rect(x, y, w, h); };
         function surfaceFill(x, y, w, h, col, gr) { g.fillStyle = rgb(col); g.fillRect(x, y, w, h); box(x, y, w, h); grainFill(g, gr); }
@@ -249,50 +262,78 @@
         g.save(); g.translate(C[0], C[1]); g.rotate(rot);
         let mask, labels;
         const E = { x: -EL / 2 * s, y: -EW / 2 * s, w: EL * s, h: EW * s };
-
-        // ---- Court seul : allée béton + brise-vue
-            const ap = 2 * s;
+        const ap = 2 * s;
+        if (indoor) {
+            // ---- Halle couverte : sol clair, rideaux blancs, lumière homogène
+            surfaceFill(-6000, -6000, 12000, 12000, sc.concrete, 0.7);
+            g.strokeStyle = "rgba(0,0,0,0.05)"; g.lineWidth = 1;
+            for (let x = -60 * s; x < 60 * s; x += 0.6 * s) { g.beginPath(); g.moveTo(x, -40 * s); g.lineTo(x, 40 * s); g.stroke(); }
+            surfaceFill(E.x, E.y, E.w, E.h, sc.clay, 1.1); clayWear();
+            courtLines(); net();
+            // rideaux de fond de court (toile claire, plis)
+            [-1, 1].forEach((side) => {
+                const x0 = side < 0 ? E.x - 0.5 * s : E.x + E.w;
+                g.fillStyle = "rgba(0,0,0,0.12)"; g.fillRect(x0 - side * 0.3 * s, E.y - 1.5 * s, 0.5 * s, E.h + 3 * s);
+                g.fillStyle = "#e9ecef"; g.fillRect(x0, E.y - 1.5 * s, 0.5 * s, E.h + 3 * s);
+                g.fillStyle = "rgba(0,0,0,0.07)";
+                for (let y = E.y - 1.5 * s; y < E.y + E.h + 1.5 * s; y += 0.7 * s) g.fillRect(x0, y, 0.5 * s, 0.14 * s);
+            });
+            // filets de séparation le long des côtés
+            g.strokeStyle = "rgba(40,48,56,0.45)"; g.lineWidth = 0.1 * s; g.setLineDash([0.3 * s, 0.25 * s]);
+            [E.y, E.y + E.h].forEach((y) => { g.beginPath(); g.moveTo(E.x - 2 * s, y); g.lineTo(E.x + E.w + 2 * s, y); g.stroke(); });
+            g.setLineDash([]);
+            mask = (m) => m.fillRect(0, 0, W, H);
+            labels = { main: "Court couvert · Terre battue", a1: "Banc des joueurs", a2: "Chaise d'arbitre" };
+        } else {
+            // ---- Court extérieur : allée béton, brise-vue, ombres longues du soleil rasant
             g.fillStyle = "rgba(0,0,0,0.3)"; g.fillRect(E.x - ap + 8, E.y - ap + 10, E.w + 2 * ap, E.h + 2 * ap);
             surfaceFill(E.x - ap, E.y - ap, E.w + 2 * ap, E.h + 2 * ap, sc.concrete, 0.8);
             surfaceFill(E.x, E.y, E.w, E.h, sc.clay, 1.3); clayWear();
             courtLines(); net();
             g.strokeStyle = "rgba(14,40,30,0.95)"; g.lineWidth = 0.3 * s; g.strokeRect(E.x, E.y, E.w, E.h);
-            {
-                // ombres longues de la clôture (soleil rasant)
-                g.fillStyle = "rgba(0,0,0,0.22)";
-                g.beginPath(); g.moveTo(E.x, E.y); g.lineTo(E.x + E.w, E.y); g.lineTo(E.x + E.w + sun[0] * 0.5 * s, E.y + sun[1] * 0.5 * s); g.lineTo(E.x + sun[0] * 0.5 * s, E.y + sun[1] * 0.5 * s); g.closePath(); g.fill();
-                g.beginPath(); g.moveTo(E.x, E.y); g.lineTo(E.x, E.y + E.h); g.lineTo(E.x + sun[0] * 0.5 * s, E.y + E.h + sun[1] * 0.5 * s); g.lineTo(E.x + sun[0] * 0.5 * s, E.y + sun[1] * 0.5 * s); g.closePath(); g.fill();
-            }
+            g.fillStyle = "rgba(0,0,0,0.22)";
+            g.beginPath(); g.moveTo(E.x, E.y); g.lineTo(E.x + E.w, E.y); g.lineTo(E.x + E.w + sun[0] * 0.5 * s, E.y + sun[1] * 0.5 * s); g.lineTo(E.x + sun[0] * 0.5 * s, E.y + sun[1] * 0.5 * s); g.closePath(); g.fill();
+            g.beginPath(); g.moveTo(E.x, E.y); g.lineTo(E.x, E.y + E.h); g.lineTo(E.x + sun[0] * 0.5 * s, E.y + E.h + sun[1] * 0.5 * s); g.lineTo(E.x + sun[0] * 0.5 * s, E.y + sun[1] * 0.5 * s); g.closePath(); g.fill();
             mask = (m) => { m.save(); m.translate(C[0], C[1]); m.rotate(rot); m.fillRect(E.x - ap - 1.5 * s, E.y - ap - 1.5 * s, E.w + 2 * ap + 3 * s, E.h + 2 * ap + 3 * s); m.restore(); };
             labels = { main: "Court 3 · Terre battue", a1: "Banc des joueurs", a2: "Chaise d'arbitre" };
+        }
         // mobilier
         const benchY = (EW / 2 - 1.3) * s;
         [-2.6, 2.6].forEach((bx) => { g.fillStyle = "rgba(0,0,0,0.3)"; g.fillRect(bx * s - 0.9 * s + sun[0] * 2, benchY + sun[1] * 2, 1.8 * s, 0.5 * s); g.fillStyle = "#eef0f2"; g.fillRect(bx * s - 0.9 * s, benchY, 1.8 * s, 0.5 * s); });
         const chair = [0, -(DW / 2 + 1.9) * s];
-        shadowOf(chair[0], chair[1], 0.6, 0.35, sun);
+        shadows.forEach((v) => shadowOf(chair[0], chair[1], 0.6, 0.35, v));
         g.fillStyle = "#e9ecef"; g.fillRect(chair[0] - 0.4 * s, chair[1] - 0.4 * s, 0.8 * s, 0.8 * s);
-        // joueurs : ombres selon la lumière
         const p1 = [-(DL / 2 + 0.8) * s, 1.6 * s], p2 = [(DL / 2 - 2.4) * s, -2.2 * s];
-        player(p1[0], p1[1], [244, 244, 246], 0.15);
-        player(p2[0], p2[1], [52, 66, 92], Math.PI - 0.3);
+        player(p1[0], p1[1], [244, 244, 246], 0.15, shadows);
+        player(p2[0], p2[1], [52, 66, 92], Math.PI - 0.3, shadows);
         const bounce = [(SL + 1.2) * s, -2.6 * s];
         g.restore();
 
         const P1 = W2(...p1), P2 = W2(...p2), B = W2(...bounce), CH = W2(...chair), BE = W2(2.6 * s, benchY);
         const hl = [[-DL / 2 * s, -DW / 2 * s], [DL / 2 * s, -DW / 2 * s], [DL / 2 * s, DW / 2 * s], [-DL / 2 * s, DW / 2 * s]].map(([x, y]) => W2(x, y));
 
-        // Retouche finale, après les arbres : nuit (projecteurs) ou lumière dorée
+        // Retouche finale (après les arbres) : lumière dorée dehors, rampes de LED dans la halle
         const post = (gg) => {
-            {
-                gg.save(); gg.globalCompositeOperation = "soft-light";
+            gg.save();
+            if (indoor) {
+                // rampes de LED : bandes de lumière douces, sans assombrir les bords
+                gg.globalCompositeOperation = "soft-light";
+                for (const j of [-1, 0, 1]) {
+                    const [x0, y0] = W2(-EL / 2 * s, j * 6 * s), [x1, y1] = W2(EL / 2 * s, j * 6 * s);
+                    gg.strokeStyle = "rgba(255,255,255,0.22)"; gg.lineWidth = 4 * s; gg.lineCap = "round";
+                    gg.beginPath(); gg.moveTo(x0, y0); gg.lineTo(x1, y1); gg.stroke();
+                }
+            } else {
+                gg.globalCompositeOperation = "soft-light";
                 const wg = gg.createLinearGradient(a.x, a.y, a.x + a.w, a.y + a.h);
                 wg.addColorStop(0, "rgba(255,190,110,0.55)"); wg.addColorStop(1, "rgba(60,30,80,0.3)");
-                gg.fillStyle = wg; gg.fillRect(0, 0, W, H); gg.restore();
+                gg.fillStyle = wg; gg.fillRect(0, 0, W, H);
             }
+            gg.restore();
         };
 
         return {
-            mask, post, labels, scale: "5 m",
+            mask, post, labels, scale: "5 m", indoor,
             main: W2(-(DL / 2 - 2.5) * s, (DW / 2) * s),
             a1: BE, a2: CH,
             focus: W2(0, 0),
@@ -317,7 +358,8 @@
     // Natation : gros plan sur le départ du bassin (plots, lignes d'eau)
     // =====================================================================
     function swim(g, c) {
-        const { a, sc, W, H } = c;
+        const { a, W, H } = c;
+        const sc = INDOOR; // piscine couverte : identique quel que soit le temps
         const Lw = Math.max(48, Math.min(84, (a.h * 0.86) / 5)); // largeur d'une ligne (2,5 m)
         const m = Lw / 2.5;                                        // pixels par mètre
         const wall = a.x + a.w * 0.14;                             // mur de départ
@@ -432,7 +474,7 @@
 
         const blockX = wall - gut - 0.62 * m * 0.6;
         return {
-            mask: (mk) => mk.fillRect(0, 0, W, H),
+            mask: (mk) => mk.fillRect(0, 0, W, H), indoor: true,
             main: [sx + 0.1 * m, laneY(4) - 0.15 * m], a1: [blockX, laneY(4) - 0.3 * m], a2: [a.x + a.w * 0.78, laneY(2) + Lw / 2], scale: "2 m",
             focus: [sx - 0.5 * m, laneY(4)],
             highlight: (o, acc) => {
@@ -446,66 +488,94 @@
         };
     }
     // =====================================================================
-    // Bloc : clairière sableuse et blocs de grès en forêt
+    // Escalade : mur de bloc en salle vu de face (topo du bloc du jour)
     // =====================================================================
-    function climb(g, c) {
-        const { a, sc } = c;
-        const C = [a.x + a.w * 0.48, a.y + a.h * 0.55];
-        const rc = Math.min(a.w, a.h) * 0.44;
-        // clairière de sable, bords fondus
-        const clearing = blob(C[0], C[1], rc, 0.1, 23, 72, 0.74, 0.2);
-        g.save(); trace(g, clearing); g.clip();
-        const cg = g.createRadialGradient(C[0], C[1], rc * 0.2, C[0], C[1], rc * 1.1);
-        cg.addColorStop(0, rgb(sc.sand, 0.92)); cg.addColorStop(1, rgb(mix(sc.sand, sc.grass, 0.5), 0.6));
-        g.fillStyle = cg; g.fillRect(C[0] - rc * 1.3, C[1] - rc * 1.3, rc * 2.6, rc * 2.6);
-        g.beginPath(); g.rect(C[0] - rc * 1.3, C[1] - rc * 1.3, rc * 2.6, rc * 2.6); grainFill(g, 1);
-        g.restore();
-        // sentiers
-        const trails = [
-            [[C[0] - rc * 2, C[1] + rc * 0.9], [C[0] - rc * 0.8, C[1] + rc * 0.5], [C[0], C[1] + rc * 0.1], [C[0] + rc * 0.9, C[1] - rc * 0.4], [C[0] + rc * 2.2, C[1] - rc * 0.6]],
-            [[C[0] - rc * 0.2, C[1] - rc * 1.8], [C[0] - rc * 0.1, C[1] - rc * 0.6], [C[0] + rc * 0.2, C[1] + rc * 0.4], [C[0] + rc * 0.1, C[1] + rc * 1.8]],
-        ];
-        trails.forEach((t) => { trace(g, t, false); g.lineCap = "round"; g.strokeStyle = rgb(mix(sc.sand, [255, 255, 255], 0.08), 0.75); g.lineWidth = 7; g.stroke(); });
-        // blocs de grès
-        const R = rand(31);
-        const rocks = [];
-        const main = { x: C[0] - rc * 0.12, y: C[1] + rc * 0.02, r: Math.max(34, rc * 0.24) };
-        rocks.push(main);
-        for (let k = 0; k < 40 && rocks.length < 16; k++) {
-            const ang = R() * TAU, d = rc * (0.28 + R() * 0.6);
-            const x = C[0] + Math.cos(ang) * d, y = C[1] + Math.sin(ang) * d * 0.74;
-            const r = 12 + R() * Math.min(30, rc * 0.15);
-            if (rocks.some((q) => Math.hypot(q.x - x, q.y - y) < q.r + r + 6)) continue;
-            rocks.push({ x, y, r });
-        }
-        rocks.forEach((rk, i) => {
-            rk.pts = blob(rk.x, rk.y, rk.r, 0.09, 40 + i * 7, 40, 0.8, R() * 3);
-            dropShadow(g, () => trace(g, rk.pts), rk.r * 0.18, rk.r * 0.22, 0.38);
-            trace(g, rk.pts);
-            const rg2 = g.createRadialGradient(rk.x - rk.r * 0.35, rk.y - rk.r * 0.4, 1, rk.x, rk.y, rk.r * 1.15);
-            rg2.addColorStop(0, rgb(mix(sc.rock, [255, 255, 255], 0.22))); rg2.addColorStop(0.6, rgb(sc.rock)); rg2.addColorStop(1, rgb(shade(sc.rock, 0.62)));
-            g.fillStyle = rg2; g.fill(); grainFill(g, 0.8);
-            // fissures et lichen
-            g.strokeStyle = "rgba(0,0,0,0.18)"; g.lineWidth = 0.8;
-            g.beginPath(); g.moveTo(rk.x - rk.r * 0.5, rk.y - rk.r * 0.1); g.quadraticCurveTo(rk.x, rk.y + rk.r * 0.2, rk.x + rk.r * 0.4, rk.y - rk.r * 0.3); g.stroke();
-            g.fillStyle = "rgba(120,140,90,0.25)";
-            for (let q = 0; q < 3; q++) { g.beginPath(); g.arc(rk.x + (R() - 0.5) * rk.r, rk.y + (R() - 0.2) * rk.r * 0.6, 1 + R() * 2.4, 0, TAU); g.fill(); }
+    const HOLD_COLS = { violet: [150, 110, 220], jaune: [236, 196, 70], bleu: [70, 140, 220], rose: [232, 110, 160], vert: [90, 180, 120], noir: [36, 38, 42], blanc: [236, 238, 240], orange: [236, 136, 64] };
+    function hold(g, x, y, r, col, seed, kind) {
+        const pts = blob(x, y, r, kind === "sloper" ? 0.08 : 0.28, seed, 18, kind === "crimp" ? 0.45 : 0.8, seed);
+        g.save(); g.translate(r * 0.16, r * 0.22); trace(g, pts); g.fillStyle = "rgba(0,0,0,0.38)"; g.fill(); g.restore();
+        trace(g, pts);
+        const hg = g.createRadialGradient(x - r * 0.35, y - r * 0.4, 0, x, y, r * 1.1);
+        hg.addColorStop(0, rgb(mix(col, [255, 255, 255], 0.35))); hg.addColorStop(0.65, rgb(col)); hg.addColorStop(1, rgb(shade(col, 0.6)));
+        g.fillStyle = hg; g.fill();
+        g.fillStyle = "rgba(255,255,255,0.35)"; g.beginPath(); g.arc(x + r * 0.15, y + r * 0.2, Math.max(0.6, r * 0.09), 0, TAU); g.fill();
+        return pts;
+    }
+    function volume(g, poly, base) {
+        // facettes éclairées différemment autour d'un sommet
+        const cx = poly.reduce((s2, p) => s2 + p[0], 0) / poly.length, cy = poly.reduce((s2, p) => s2 + p[1], 0) / poly.length;
+        const apex = [cx - 4, cy - 6];
+        g.save(); g.translate(6, 9); g.beginPath(); poly.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fillStyle = "rgba(0,0,0,0.35)"; g.fill(); g.restore();
+        poly.forEach((p, i) => {
+            const q = poly[(i + 1) % poly.length];
+            const nx = (p[1] + q[1]) / 2 - cy, ny = -((p[0] + q[0]) / 2 - cx);
+            const lit = 0.65 + 0.35 * Math.max(-1, Math.min(1, (-nx - ny) / (Math.hypot(nx, ny) || 1)));
+            g.beginPath(); g.moveTo(apex[0], apex[1]); g.lineTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.closePath();
+            g.fillStyle = rgb(shade(base, lit)); g.fill();
+            g.strokeStyle = "rgba(255,255,255,0.08)"; g.lineWidth = 1; g.stroke();
         });
-        // magnésie sur le bloc principal
-        g.strokeStyle = "rgba(255,255,255,0.55)"; g.lineWidth = 1.2; g.lineCap = "round";
-        [[-0.3, -0.2], [-0.05, -0.35], [0.2, -0.15], [0.32, 0.12]].forEach(([dx, dy]) => { g.beginPath(); g.moveTo(main.x + dx * main.r, main.y + dy * main.r); g.lineTo(main.x + dx * main.r + 2, main.y + dy * main.r + 3); g.stroke(); });
-        const others = rocks.slice(1).sort((p, q) => q.r - p.r);
+    }
+
+    function climbWall(g, c) {
+        const { a, W, H } = c;
+        const R = rand(83);
+        const m = Math.max(22, Math.min(40, a.h / 11)); // px par mètre
+        // panneaux de contreplaqué peints, inserts tous les 20 cm
+        g.fillStyle = "#3a3e45"; g.fillRect(0, 0, W, H);
+        g.beginPath(); g.rect(0, 0, W, H); grainFill(g, 0.6);
+        const pw = 1.22 * m, ph = 2.44 * m;
+        for (let x = 0; x < W; x += pw) for (let y = a.y - ph * 3; y < H; y += ph) {
+            const t = R() * 0.08;
+            g.fillStyle = `rgba(255,255,255,${0.02 + t * 0.4})`; g.fillRect(x, y, pw, ph);
+            g.strokeStyle = "rgba(0,0,0,0.4)"; g.lineWidth = 1; g.strokeRect(x, y, pw, ph);
+        }
+        g.fillStyle = "rgba(0,0,0,0.45)";
+        for (let x = 0.1 * m; x < W; x += 0.2 * m) for (let y = 0.1 * m; y < H; y += 0.2 * m) { g.beginPath(); g.arc(x, y, 0.9, 0, TAU); g.fill(); }
+        // dévers : le haut du mur est plus sombre, la lumière vient d'en bas
+        const dv = g.createLinearGradient(0, a.y, 0, a.y + a.h);
+        dv.addColorStop(0, "rgba(0,0,0,0.35)"); dv.addColorStop(0.7, "rgba(0,0,0,0)"); dv.addColorStop(1, "rgba(255,255,255,0.04)");
+        g.fillStyle = dv; g.fillRect(0, 0, W, H);
+        // volumes
+        const V = (cx, cy, r, n, rot2) => Array.from({ length: n }, (_, i) => [cx + Math.cos(rot2 + (i / n) * TAU) * r, cy + Math.sin(rot2 + (i / n) * TAU) * r * 0.8]);
+        volume(g, V(a.x + a.w * 0.62, a.y + a.h * 0.34, 1.3 * m, 3, -0.4), [150, 156, 166]);
+        volume(g, V(a.x + a.w * 0.2, a.y + a.h * 0.6, 1.1 * m, 4, 0.3), [196, 120, 90]);
+        volume(g, V(a.x + a.w * 0.86, a.y + a.h * 0.66, 1.2 * m, 5, 0.1), [120, 150, 140]);
+        // prises de tous les circuits
+        const cols = Object.entries(HOLD_COLS);
+        for (let k2 = 0; k2 < Math.round((a.w * 1.3 * a.h) / (m * m * 2.4)); k2++) {
+            const [, col] = cols[Math.floor(R() * cols.length)];
+            if (col === HOLD_COLS.violet) continue;
+            const x = a.x - 0.15 * a.w + R() * a.w * 1.3, y = a.y + R() * a.h * 0.95;
+            g.save(); g.globalAlpha = 0.55 + R() * 0.25;
+            hold(g, x, y, (0.09 + R() * 0.13) * m, mix(col, [70, 74, 82], 0.35), k2 + 3, R() < 0.3 ? "crimp" : R() < 0.5 ? "sloper" : "jug");
+            g.restore();
+        }
+        // le bloc du jour : circuit violet, de bas en haut
+        const path = [[0.16, 0.88], [0.24, 0.76], [0.36, 0.67], [0.33, 0.54], [0.47, 0.47], [0.56, 0.36], [0.68, 0.28], [0.74, 0.17]].map(([x, y]) => [a.x + a.w * x, a.y + a.h * y]);
+        path.forEach(([x, y], i) => hold(g, x, y, (i === 0 || i === path.length - 1 ? 0.24 : 0.17 + R() * 0.08) * m, HOLD_COLS.violet, 200 + i, i % 3 === 1 ? "sloper" : "jug"));
+        // tapis en bas
+        const my = a.y + a.h * 0.97;
+        g.fillStyle = "#1f2c3c"; g.fillRect(0, my, W, H - my);
+        g.fillStyle = "rgba(255,255,255,0.06)"; for (let x = 0; x < W; x += 2 * m) g.fillRect(x, my, 2, H - my);
+        g.fillStyle = "rgba(0,0,0,0.4)"; g.fillRect(0, my, W, 3);
         return {
-            mask: (m) => { trace(m, clearing); m.fill(); trails.forEach((t) => { trace(m, t, false); m.lineWidth = 16; m.stroke(); }); },
-            main: [main.x, main.y - main.r * 0.7], a1: others[0] ? [others[0].x, others[0].y - others[0].r * 0.6] : C, a2: others[1] ? [others[1].x, others[1].y - others[1].r * 0.6] : C, scale: "20 m",
-            focus: [main.x, main.y],
+            mask: (mk) => mk.fillRect(0, 0, W, H), indoor: true, scale: "1 m",
+            labels: { main: "Bloc violet · 6c", a1: "Départ", a2: "Top" },
+            main: [path[4][0], path[4][1] - 0.25 * m], a1: [path[0][0], path[0][1] - 0.3 * m], a2: [path[7][0], path[7][1] - 0.3 * m], focus: path[3],
             highlight: (o, acc) => {
-                o.save(); trace(o, main.pts); o.strokeStyle = rgb(acc, 0.95); o.lineWidth = 2; o.stroke(); o.fillStyle = rgb(acc, 0.12); o.fill();
-                [main.r + 14, main.r + 28].forEach((r, i) => { o.beginPath(); o.arc(main.x, main.y, r, 0, TAU); o.strokeStyle = `rgba(255,255,255,${0.3 - i * 0.1})`; o.lineWidth = 1; o.stroke(); });
+                o.save();
+                o.setLineDash([4, 6]); o.strokeStyle = rgb(acc, 0.75); o.lineWidth = 1.6; o.lineCap = "round";
+                o.beginPath(); path.forEach(([x, y], i) => (i ? o.lineTo(x, y) : o.moveTo(x, y))); o.stroke(); o.setLineDash([]);
+                path.forEach(([x, y], i) => {
+                    o.beginPath(); o.arc(x, y, (i === 0 || i === path.length - 1 ? 0.42 : 0.34) * m, 0, TAU);
+                    o.strokeStyle = rgb(acc, 0.95); o.lineWidth = i === 0 || i === path.length - 1 ? 2.6 : 1.8; o.stroke();
+                });
                 o.restore();
             },
         };
     }
+
+    const climb = climbWall;
 
     global.AltarunScenery = { golf, tennis, swim, climb, KINDS: ["golf", "tennis", "swim", "climb"] };
 })(window);

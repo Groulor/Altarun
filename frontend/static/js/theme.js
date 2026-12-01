@@ -16,6 +16,7 @@
             label: "Hiver",
             hint: "Forêt enneigée, accent bleu glace",
             particles: "snow",
+            covered: true, // tennis en salle
             accent: "#a9d4fb",
             ui: {
                 bg: "#0a1016", glass: "rgba(30, 40, 52, 0.58)", glassStrong: "rgba(26, 35, 46, 0.82)",
@@ -53,6 +54,7 @@
             label: "Automne",
             hint: "Feuillage roux, accent ambre",
             particles: "leaves",
+            covered: true, // tennis en salle
             accent: "#efb27c",
             ui: {
                 bg: "#100b08", glass: "rgba(44, 31, 23, 0.60)", glassStrong: "rgba(38, 27, 20, 0.84)",
@@ -73,6 +75,7 @@
             label: "Pluie",
             hint: "Sous-bois mouillé, pluie qui tombe",
             particles: "rain",
+            covered: true, // tennis en salle
             accent: "#9fcfe4",
             ui: {
                 bg: "#090d0f", glass: "rgba(26, 34, 38, 0.62)", glassStrong: "rgba(22, 29, 33, 0.86)",
@@ -109,6 +112,7 @@
         graphite: {
             label: "Graphite",
             hint: "Relief de nuit, accent menthe",
+            covered: true, // tennis en salle
             accent: "#9fe5c1",
             ui: {
                 bg: "#08090b", glass: "rgba(28, 30, 34, 0.62)", glassStrong: "rgba(22, 24, 28, 0.86)",
