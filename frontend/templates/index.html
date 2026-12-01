@@ -87,11 +87,14 @@
             <!-- Accueil : rendu côté client à partir du contrat fct_activities -->
             <main id="dashboard" class="home is-loading" data-source="{{ url_for('dashboard_data') }}">
                 <section class="greeting">
-                    <h1>Bonjour <em>{{ name }}.</em></h1>
-                    <p id="greet-sub">Voici le suivi de tes métriques d'entraînement.</p>
-                    {% if not is_strava_connected %}
-                    <a class="chip chip-warn" href="{{ url_for('settings') }}">Connecte Strava depuis ton compte pour synchroniser tes activités</a>
-                    {% endif %}
+                    <div class="greeting-text">
+                        <h1>Bonjour <em>{{ name }}.</em></h1>
+                        <p id="greet-sub">Voici le suivi de tes métriques d'entraînement.</p>
+                        {% if not is_strava_connected %}
+                        <a class="chip chip-warn" href="{{ url_for('settings') }}">Connecte Strava depuis ton compte pour synchroniser tes activités</a>
+                        {% endif %}
+                    </div>
+                    <button type="button" id="weather-chip" class="weather-chip" aria-haspopup="true" aria-expanded="false" hidden></button>
                 </section>
                 <div id="home-map" class="map-zone"></div>
                 <div id="home-bottom" class="bottom-row"></div>
@@ -105,6 +108,7 @@
     <script src="{{ url_for('static', filename='js/metrics.js') }}"></script>
     <script src="{{ url_for('static', filename='js/charts.js') }}"></script>
     <script src="{{ url_for('static', filename='js/backdrop.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/weather.js') }}"></script>
     <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
     <script src="{{ url_for('static', filename='js/shell.js') }}"></script>
     <script src="{{ url_for('static', filename='js/studio.js') }}"></script>

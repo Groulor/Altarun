@@ -60,19 +60,91 @@
     }
 
     // ---------------------------------------------------------------- thème
+    const THEME_ORDER = ["glacier", "automne", "pluie", "foret", "sable", "graphite"];
+    function swatch(t) {
+        const crown = t.terrain.crowns ? t.terrain.crowns[1] : (t.terrain.crown2 || t.terrain.crown);
+        return h("span", { class: "theme-swatch", style: `--a:${t.accent};--b:rgb(${crown.join(",")});--c:rgb(${t.terrain.high.join(",")})` });
+    }
     function themeMenu(anchor) {
         const T = global.AltarunTheme;
-        const cur = T.current();
+        const mode = T.mode();
+        const resolved = T.THEMES[T.resolve()];
+        const W = global.AltarunWeather;
+        const w = W ? W.current() : null;
+        const item = (key, t, label, hint, pressed) => h("button", {
+            type: "button", class: "menu-item theme-item", "aria-pressed": String(pressed),
+            onclick: () => { T.set(key); closePopover(); anchor.focus(); },
+        }, key === "auto" ? h("span", { class: "theme-swatch auto", "aria-hidden": "true" }, weatherIcon(w ? W.describe(w.code, w.isDay).icon : "cloud")) : swatch(t),
+        h("span", { class: "menu-text" }, h("b", {}, label), h("small", {}, hint)),
+        pressed ? h("span", { class: "menu-check", "aria-hidden": "true" }, "✓") : null);
         popover(anchor, [
-            h("div", { class: "popover-title" }, "Ambiance"),
-            ...Object.entries(T.THEMES).map(([k, t]) => h("button", {
-                type: "button", class: "menu-item theme-item", "aria-pressed": String(k === cur),
-                onclick: () => { T.set(k); closePopover(); anchor.focus(); },
-            },
-            h("span", { class: "theme-swatch", style: `--a:${t.accent};--b:rgb(${t.terrain.crown2.join(",")});--c:rgb(${t.terrain.high.join(",")})` }),
-            h("span", { class: "menu-text" }, h("b", {}, t.label), h("small", {}, t.hint)),
-            k === cur ? h("span", { class: "menu-check", "aria-hidden": "true" }, "✓") : null)),
+            h("div", { class: "popover-title" }, "Ambiance du fond"),
+            item("auto", null, "Automatique", `Selon la météo · ${resolved.label.toLowerCase()} en ce moment`, mode === "auto"),
+            h("div", { class: "menu-sep" }),
+            ...THEME_ORDER.filter((k) => T.THEMES[k]).map((k) => item(k, T.THEMES[k], T.THEMES[k].label, T.THEMES[k].hint, mode === k)),
         ], { cls: "menu", role: "menu" });
+    }
+
+    // ---------------------------------------------------------------- météo
+    /** Pictos météo pleins, façon pictogrammes système (soleil chaud, nuage blanc, gouttes bleues). */
+    const CLOUD = '<path d="M7.2 19h9.9a4.1 4.1 0 0 0 .55-8.16A5.6 5.6 0 0 0 6.9 9.6 4.75 4.75 0 0 0 7.2 19z" fill="#f4f7fb"/>';
+    const CLOUD_UP = '<path d="M7.2 15.5h9.9a4.1 4.1 0 0 0 .55-8.16A5.6 5.6 0 0 0 6.9 6.1 4.75 4.75 0 0 0 7.2 15.5z" fill="#f4f7fb"/>';
+    const SUN = (cx, cy, r) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#ffd36b"/>` + Array.from({ length: 8 }, (_, i) => {
+        const a = (i * Math.PI) / 4, x0 = cx + Math.cos(a) * (r + 1.8), y0 = cy + Math.sin(a) * (r + 1.8), x1 = cx + Math.cos(a) * (r + 3.6), y1 = cy + Math.sin(a) * (r + 3.6);
+        return `<path d="M${x0.toFixed(1)} ${y0.toFixed(1)}L${x1.toFixed(1)} ${y1.toFixed(1)}" stroke="#ffd36b" stroke-width="1.6" stroke-linecap="round"/>`;
+    }).join("");
+    const ICONS = {
+        sun: SUN(12, 12, 4.4),
+        moon: '<path d="M15.5 3.6a8.2 8.2 0 1 0 4.9 13.9A7 7 0 0 1 15.5 3.6z" fill="#e9edf6"/>',
+        cloud: CLOUD,
+        cloudSun: SUN(8.2, 8.2, 3.2) + `<g transform="translate(2.2 1.6) scale(0.9)">${CLOUD}</g>`,
+        cloudMoon: '<path d="M10.5 2.8a5.6 5.6 0 1 0 3.6 9.6 4.9 4.9 0 0 1-3.6-9.6z" fill="#e9edf6"/>' + `<g transform="translate(2.2 1.6) scale(0.9)">${CLOUD}</g>`,
+        rain: CLOUD_UP + '<path d="M8.6 18l-1 2.6M12.6 18l-1 2.6M16.6 18l-1 2.6" stroke="#8fd0ff" stroke-width="1.8" stroke-linecap="round"/>',
+        drizzle: CLOUD_UP + '<circle cx="8.6" cy="19" r="1" fill="#8fd0ff"/><circle cx="12.6" cy="20" r="1" fill="#8fd0ff"/><circle cx="16.6" cy="19" r="1" fill="#8fd0ff"/>',
+        snow: CLOUD_UP + '<g fill="#ffffff"><circle cx="8.6" cy="19.2" r="1.2"/><circle cx="12.6" cy="20.6" r="1.2"/><circle cx="16.6" cy="19.2" r="1.2"/></g>',
+        storm: CLOUD_UP + '<path d="M12.8 15.2l-2.6 4h2.2l-1.2 3.6 3.8-5h-2.3l1.4-2.6z" fill="#ffd36b"/>',
+        fog: CLOUD_UP + '<path d="M5 18.6h14M7 21h10" stroke="#dfe6ee" stroke-width="1.6" stroke-linecap="round"/>',
+    };
+    function weatherIcon(name) {
+        const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); s.setAttribute("class", "wx-icon");
+        s.innerHTML = ICONS[name] || ICONS.cloud;
+        return s;
+    }
+
+    function renderWeather() {
+        const chip = document.getElementById("weather-chip");
+        const W = global.AltarunWeather;
+        if (!chip || !W) return;
+        const w = W.current(), d = W.describe(w.code, w.isDay);
+        chip.replaceChildren(weatherIcon(d.icon), h("span", { class: "wx-temp" }, `${w.temp}°`),
+            h("span", { class: "wx-text" }, h("b", {}, w.city), h("small", {}, d.label)));
+        chip.setAttribute("aria-label", `Météo à ${w.city} : ${w.temp} degrés, ${d.label.toLowerCase()}`);
+        chip.hidden = false;
+    }
+
+    function weatherMenu(anchor, refresh) {
+        const W = global.AltarunWeather, T = global.AltarunTheme;
+        const w = W.current(), d = W.describe(w.code, w.isDay);
+        const amb = T.THEMES[T.resolve()];
+        const src = w.source === "live" ? "Open-Meteo · à l'instant" : w.source === "preview" ? "Aperçu d'ambiance" : "Estimation de saison";
+        const pv = W.previewKey();
+        popover(anchor, [
+            h("div", { class: "wx-head" },
+                h("div", {}, h("div", { class: "wx-city" }, w.city), h("div", { class: "wx-big" }, `${w.temp}°`), h("div", { class: "wx-cond" }, d.label)),
+                h("div", { class: "wx-icon-lg" }, weatherIcon(d.icon))),
+            h("div", { class: "wx-facts" },
+                h("span", {}, "Max ", h("b", {}, `${w.max}°`)), h("span", {}, "Min ", h("b", {}, `${w.min}°`)), h("span", {}, "Vent ", h("b", {}, `${w.wind} km/h`))),
+            h("div", { class: "wx-amb" }, `Fond : ${amb.label.toLowerCase()}${T.mode() === "auto" ? ", choisi selon la météo" : ", fixé dans les ambiances"}`),
+            h("div", { class: "popover-title" }, "Aperçu des ambiances"),
+            h("div", { class: "wx-previews" },
+                ...Object.entries(W.PREVIEWS).map(([k, p]) => h("button", {
+                    type: "button", class: "wx-prev", "aria-pressed": String(pv === k),
+                    onclick: () => { if (T.mode() !== "auto") T.set("auto"); W.setPreview(k); weatherMenu(anchor, true); },
+                }, weatherIcon(W.describe(p.w.code, true).icon), p.label)),
+                h("button", { type: "button", class: "wx-prev", "aria-pressed": String(!pv), onclick: () => { W.setPreview(null); weatherMenu(anchor, true); } }, weatherIcon(d.icon && !pv ? d.icon : "sun"), "En direct")),
+            h("div", { class: "wx-src" }, src),
+        ], { cls: "menu wx-pop", keep: !!refresh, noFocus: true });
     }
 
     // ---------------------------------------------------------------- notifications
@@ -173,6 +245,8 @@
         bind("theme-btn", themeMenu);
         bind("notif-btn", notifMenu);
         bind("user-btn", userMenu);
+        bind("weather-chip", weatherMenu);
+        if (global.AltarunWeather) { global.AltarunWeather.onChange(renderWeather); renderWeather(); }
         document.addEventListener("pointerdown", (e) => {
             if (openPop && !openPop.node.contains(e.target) && !openPop.anchor.contains(e.target)) closePopover();
         });

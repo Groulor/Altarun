@@ -1327,10 +1327,16 @@
         if (p.get("sport") && (p.get("sport") === "all" || M.SPORT[p.get("sport")])) state.sport = p.get("sport");
         if (PERIODS.some((x) => String(x.weeks) === p.get("periode"))) state.weeks = Number(p.get("periode"));
         if (sheetsFor(state.sport).some((d) => d.key === p.get("panneau"))) state.sheet = p.get("panneau");
-        S.init();
         const T = window.AltarunTheme;
+        const W = window.AltarunWeather;
+        // Météo d'abord (cache de session ou 1,2 s max) : le fond s'affiche directement dans la bonne ambiance
+        const weatherReady = W ? Promise.race([W.load(), new Promise((r) => setTimeout(r, 1200))]) : Promise.resolve();
+        S.init();
         try {
-            const payload = window.ALTARUN_DATA || (await (await fetch(root.dataset.source, { credentials: "same-origin" })).json());
+            const [payload] = await Promise.all([
+                window.ALTARUN_DATA || fetch(root.dataset.source, { credentials: "same-origin" }).then((r) => r.json()),
+                weatherReady,
+            ]);
             buildSheet();
             const bd = B();
             if (bd) {
@@ -1341,6 +1347,13 @@
                     const r = S.appRect(m);
                     return r.w > 120 && r.h > 120 ? r : null;
                 });
+                // Pluie / neige / feuilles : de l'accueil jusqu'aux cartes du bas, hors colonne de droite
+                bd.setFxArea(() => {
+                    const g = document.querySelector(".greeting"), z = $("home-map");
+                    if (!g || !z) return null;
+                    const a = S.appRect(g), b = S.appRect(z);
+                    return b.w > 120 ? { x: b.x - 12, y: a.y - 20, w: b.w + 24, h: b.y + b.h - a.y + 30 } : null;
+                });
             }
             T.apply(T.current());
             PAYLOAD = payload;
@@ -1349,6 +1362,7 @@
             S.setSearchProvider(searchProvider);
             P.onChange(() => { loadData(); update(); });
             T.onChange(() => update());
+            if (W) W.onChange(() => T.refreshAuto());
             S.onFrameChange(() => { if (bd) bd.refresh(); update(); });
             let rt;
             window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(update, 220); });

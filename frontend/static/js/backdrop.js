@@ -126,9 +126,11 @@
         const T = theme.terrain;
         const out = [];
         const rgba = (c, a) => `rgba(${c.map(Math.round).join(",")},${a})`;
-        for (let v = 0; v < 8; v++) {
-            const tone = v % 2 ? (T.crown2 || T.crown) : T.crown;
-            const r = 4.6 + (v >> 1) * 1.5, size = Math.ceil(r * 2 + 8);
+        const tones = T.crowns || [T.crown, T.crown2 || T.crown];
+        const n = tones.length * 4;
+        for (let v = 0; v < n; v++) {
+            const tone = tones[v % tones.length];
+            const r = 4.6 + (Math.floor(v / tones.length) % 4) * 1.5, size = Math.ceil(r * 2 + 8);
             const cv = document.createElement("canvas");
             cv.width = cv.height = size * 2;
             const g = cv.getContext("2d");
@@ -191,7 +193,8 @@
                 if (r() > f * 1.05) continue;
                 const mi = (Math.max(0, Math.min(mask.height - 1, Math.round(py / 2))) * mw + Math.max(0, Math.min(mw - 1, Math.round(px / 2)))) * 4 + 3;
                 if (md[mi] > 40) continue; // pas d'arbre sur les chemins
-                const sp = sprites[Math.floor(r() * sprites.length * (0.55 + 0.45 * f))] || sprites[0];
+                const sp = sprites[Math.floor(r() * sprites.length)] || sprites[0];
+                if (f < 0.5 && sp.r > 8 && r() < 0.6) continue; // lisières plus clairsemées
                 const light = 0.75 + field.shade[idx] * 0.4;
                 g.globalAlpha = Math.min(1, light);
                 g.drawImage(sp.cv, px - sp.size / 2, py - sp.size / 2, sp.size, sp.size);
@@ -336,6 +339,83 @@
         return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
     }
 
+    // ---------------------------------------------------------------- météo animée
+    // Pluie, neige ou feuilles, dessinées à 30 i/s sur la seule zone carte
+    // (pas sous les panneaux de verre, pour ménager le flou d'arrière-plan).
+    let fxCv, fxCtx, fxKind = null, fxParts = [], fxRaf = 0, fxLast = 0, fxArea = null, fxRect = null;
+    const reduced = () => global.matchMedia && global.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    function fxSetup() {
+        const kind = theme && theme.particles ? theme.particles : null;
+        if (!fxCv) return;
+        const a = (fxArea && fxArea()) || null;
+        // Même zone, même météo : on laisse l'animation continuer sans à-coup
+        if (a && fxRect && kind === fxKind && fxRaf && Math.abs(a.w - fxRect.w) < 1 && Math.abs(a.h - fxRect.h) < 1 && Math.abs(a.x - fxRect.x) < 1 && Math.abs(a.y - fxRect.y) < 1) return;
+        cancelAnimationFrame(fxRaf); fxRaf = 0;
+        fxKind = kind;
+        if (!fxKind || !a) { fxCv.style.display = "none"; return; }
+        fxRect = a;
+        const k = Math.min(1.5, global.devicePixelRatio || 1);
+        fxCv.style.display = "block";
+        fxCv.style.left = a.x + "px"; fxCv.style.top = a.y + "px";
+        fxCv.style.width = a.w + "px"; fxCv.style.height = a.h + "px";
+        fxCv.width = Math.round(a.w * k); fxCv.height = Math.round(a.h * k);
+        fxCtx = fxCv.getContext("2d");
+        fxCtx.setTransform(k, 0, 0, k, 0, 0);
+        const r = rand(seed + 21);
+        const area = a.w * a.h;
+        const count = fxKind === "rain" ? Math.round(area / 2600) : fxKind === "snow" ? Math.round(area / 5200) : Math.round(area / 26000);
+        const tones = (theme.terrain.crowns || [theme.terrain.crown]).map((c) => c.map((x) => Math.min(255, Math.round(x * 1.25))));
+        fxParts = Array.from({ length: count }, () => ({
+            x: r() * a.w, y: r() * a.h, z: 0.4 + r() * 0.6, ph: r() * 6.28,
+            rot: r() * 6.28, vr: (r() - 0.5) * 0.06, c: tones[Math.floor(r() * tones.length)],
+        }));
+        fxLast = 0;
+        if (reduced()) { fxDraw(0, true); return; }
+        fxRaf = requestAnimationFrame(fxLoop);
+    }
+    function fxLoop(t) {
+        fxRaf = requestAnimationFrame(fxLoop);
+        if (t - fxLast < 32) return;
+        const dt = fxLast ? Math.min(3, (t - fxLast) / 16.7) : 1;
+        fxLast = t;
+        fxDraw(t, false, dt);
+    }
+    function fxDraw(t, still, dt = 1) {
+        const g = fxCtx, W = fxRect.w, H = fxRect.h;
+        g.clearRect(0, 0, W, H);
+        if (fxKind === "rain") {
+            g.lineCap = "round";
+            g.strokeStyle = "rgba(214, 232, 244, 0.26)"; g.lineWidth = 1;
+            g.beginPath();
+            fxParts.forEach((p) => {
+                const v = (14 + p.z * 10) * dt, len = 9 + p.z * 13;
+                if (!still) { p.y += v; p.x += v * 0.16; if (p.y > H + 20) { p.y = -20 - p.z * 40; p.x = (p.x + W * 0.37) % W; } if (p.x > W) p.x -= W; }
+                g.moveTo(p.x, p.y); g.lineTo(p.x - len * 0.16, p.y - len);
+            });
+            g.stroke();
+        } else if (fxKind === "snow") {
+            g.fillStyle = "rgba(255, 255, 255, 0.75)";
+            fxParts.forEach((p) => {
+                if (!still) { p.y += (0.35 + p.z * 0.7) * dt; p.ph += 0.02 * dt; p.x += Math.sin(p.ph) * 0.35 * dt; if (p.y > H + 4) { p.y = -4; p.x = Math.random() * W; } }
+                g.globalAlpha = 0.35 + p.z * 0.5;
+                g.beginPath(); g.arc(p.x, p.y, 0.7 + p.z * 1.5, 0, Math.PI * 2); g.fill();
+            });
+            g.globalAlpha = 1;
+        } else if (fxKind === "leaves") {
+            fxParts.forEach((p) => {
+                if (!still) { p.y += (0.45 + p.z * 0.6) * dt; p.ph += 0.025 * dt; p.x += Math.sin(p.ph) * 0.9 * dt; p.rot += p.vr * dt; if (p.y > H + 10) { p.y = -10; p.x = Math.random() * W; } }
+                g.save(); g.translate(p.x, p.y); g.rotate(p.rot);
+                g.globalAlpha = 0.55 + p.z * 0.35;
+                g.fillStyle = `rgb(${p.c.join(",")})`;
+                const s = 3 + p.z * 3.5;
+                g.beginPath(); g.ellipse(0, 0, s, s * 0.48, 0, 0, Math.PI * 2); g.fill();
+                g.restore();
+            });
+            g.globalAlpha = 1;
+        }
+    }
+
     // ---------------------------------------------------------------- API
     function size() { return { W: Math.max(320, host.clientWidth), H: Math.max(320, host.clientHeight) }; }
     function rebuild() {
@@ -343,6 +423,7 @@
         if (!field || field.W !== W || field.H !== H) field = buildField(W, H);
         paintTerrain();
         drawOverlay();
+        fxSetup();
     }
 
     function init(el) {
@@ -352,14 +433,17 @@
         overlayCv = document.createElement("canvas"); overlayCv.className = "map-overlay"; overlayCv.setAttribute("aria-hidden", "true");
         const shade = document.createElement("div"); shade.className = "map-shade"; shade.setAttribute("aria-hidden", "true");
         pinsLayer = document.createElement("div"); pinsLayer.className = "map-pins"; pinsLayer.setAttribute("aria-hidden", "true");
-        host.prepend(terrainCv, overlayCv, shade, pinsLayer);
+        fxCv = document.createElement("canvas"); fxCv.className = "map-fx"; fxCv.setAttribute("aria-hidden", "true");
+        host.prepend(terrainCv, overlayCv, shade, fxCv, pinsLayer);
         let t;
         global.addEventListener("resize", () => { clearTimeout(t); t = setTimeout(rebuild, 180); });
     }
     function setTheme(th) { theme = th; if (host) rebuild(); }
-    function setScene(s) { scene = { route: s.route || null, venue: s.venue || null }; if (host && field) drawOverlay(); }
+    function setScene(s) { scene = { route: s.route || null, venue: s.venue || null }; if (host && field) { drawOverlay(); fxSetup(); } }
     /** fn() => { x, y, w, h } : rectangle (px, coordonnées de l'hôte) où poser le tracé. */
     function setArea(fn) { area = fn; if (host && field) drawOverlay(); }
+    /** fn() => { x, y, w, h } : zone où tombent pluie, neige ou feuilles. */
+    function setFxArea(fn) { fxArea = fn; if (host && field) fxSetup(); }
     function refresh() { if (host) rebuild(); }
 
     /** Vignette (canvas) centrée sur le tracé ou le lieu : utilisée comme « photo » de la carte détail. */
@@ -387,5 +471,5 @@
     }
     function focusPoint() { return lastFocus; }
 
-    global.AltarunBackdrop = { init, setTheme, setScene, setArea, refresh, thumbnail, focusPoint };
+    global.AltarunBackdrop = { init, setTheme, setScene, setArea, setFxArea, refresh, thumbnail, focusPoint };
 })(window);

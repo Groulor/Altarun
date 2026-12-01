@@ -13,8 +13,9 @@
 
     const THEMES = {
         glacier: {
-            label: "Glacier",
+            label: "Hiver",
             hint: "Forêt enneigée, accent bleu glace",
+            particles: "snow",
             accent: "#a9d4fb",
             ui: {
                 bg: "#0a1016", glass: "rgba(30, 40, 52, 0.58)", glassStrong: "rgba(26, 35, 46, 0.82)",
@@ -30,8 +31,8 @@
             },
         },
         foret: {
-            label: "Forêt",
-            hint: "Sous-bois, accent vert lime",
+            label: "Été",
+            hint: "Forêt en plein été, accent vert lime",
             accent: "#cdee70",
             ui: {
                 bg: "#0a0f09", glass: "rgba(28, 36, 24, 0.60)", glassStrong: "rgba(24, 31, 21, 0.84)",
@@ -44,6 +45,43 @@
                 low: [18, 24, 16], high: [92, 104, 70], peak: [140, 148, 104], under: [8, 12, 7],
                 crown: [40, 62, 30], crown2: [57, 79, 38], frost: [150, 176, 98], frostAmount: 0.45, treeStep: 9,
                 water: [12, 20, 18], waterHi: [40, 58, 50], path: [170, 164, 142],
+            },
+        },
+        automne: {
+            label: "Automne",
+            hint: "Feuillage roux, accent ambre",
+            particles: "leaves",
+            accent: "#efb27c",
+            ui: {
+                bg: "#100b08", glass: "rgba(44, 31, 23, 0.60)", glassStrong: "rgba(38, 27, 20, 0.84)",
+                tile: "rgba(255, 255, 255, 0.05)", line: "rgba(255, 230, 205, 0.10)", hi: "rgba(255, 230, 205, 0.18)",
+                ink: "#f7f0e8", ink2: "rgba(247, 236, 224, 0.66)", ink3: "rgba(247, 236, 224, 0.42)", accentInk: "#2b1608",
+                poster: "#9a8270", posterInk: "#f6eee6",
+            },
+            sports: { Run: "#efb27c", Swim: "#86aec4", Tennis: "#f4ece3", RockClimbing: "#c4a3d4", Golf: "#a9b67e" },
+            terrain: {
+                low: [34, 27, 20], high: [128, 110, 86], peak: [176, 158, 130], under: [14, 10, 7],
+                crown: [132, 66, 30], crowns: [[132, 66, 30], [156, 98, 38], [104, 46, 28], [168, 128, 56], [84, 66, 34], [142, 80, 40]],
+                frost: [222, 172, 108], frostAmount: 0.32, treeStep: 9,
+                water: [16, 18, 20], waterHi: [52, 58, 62], path: [196, 176, 148],
+            },
+        },
+        pluie: {
+            label: "Pluie",
+            hint: "Sous-bois mouillé, pluie qui tombe",
+            particles: "rain",
+            accent: "#9fcfe4",
+            ui: {
+                bg: "#090d0f", glass: "rgba(26, 34, 38, 0.62)", glassStrong: "rgba(22, 29, 33, 0.86)",
+                tile: "rgba(255, 255, 255, 0.045)", line: "rgba(210, 235, 245, 0.10)", hi: "rgba(210, 235, 245, 0.18)",
+                ink: "#eef4f6", ink2: "rgba(228, 238, 242, 0.66)", ink3: "rgba(228, 238, 242, 0.42)", accentInk: "#0a1c24",
+                poster: "#6f7f87", posterInk: "#eaf1f4",
+            },
+            sports: { Run: "#9fcfe4", Swim: "#6d8fd0", Tennis: "#e9eff2", RockClimbing: "#b2a5e0", Golf: "#86b89a" },
+            terrain: {
+                low: [13, 19, 19], high: [66, 82, 82], peak: [110, 124, 124], under: [5, 9, 9],
+                crown: [26, 42, 38], crown2: [35, 54, 47], frost: [118, 150, 140], frostAmount: 0.3, treeStep: 9,
+                water: [8, 14, 18], waterHi: [34, 50, 60], path: [112, 124, 124],
             },
         },
         sable: {
@@ -83,18 +121,28 @@
     };
     const DEFAULT = "glacier";
     const listeners = [];
-    let active = null; // thème réellement appliqué (l'URL peut être nettoyée ensuite)
+    let active = null;  // thème réellement appliqué
+    let mode = null;    // "auto" (selon la météo) ou une clé de thème
 
-    function current() {
-        if (active) return active;
+    function getMode() {
+        if (mode) return mode;
         try {
             const q = new URLSearchParams(location.search).get("theme");
-            if (q && THEMES[q]) return q;
+            if (q && (q === "auto" || THEMES[q])) return (mode = q);
             const k = localStorage.getItem(KEY);
-            if (k && THEMES[k]) return k;
+            if (k && (k === "auto" || THEMES[k])) return (mode = k);
         } catch (e) { /* stockage indisponible */ }
-        return DEFAULT;
+        return (mode = "auto");
     }
+    /** Thème à afficher : en mode auto, l'ambiance découle de la météo (weather.js). */
+    function resolve() {
+        const m = getMode();
+        if (m !== "auto") return m;
+        const W = global.AltarunWeather;
+        const k = W ? W.ambiance() : DEFAULT;
+        return THEMES[k] ? k : DEFAULT;
+    }
+    function current() { return active || resolve(); }
 
     function apply(key) {
         if (!THEMES[key]) key = DEFAULT;
@@ -116,14 +164,24 @@
     }
 
     function set(key) {
-        if (!THEMES[key]) return;
+        if (key !== "auto" && !THEMES[key]) return;
+        mode = key;
         try { localStorage.setItem(KEY, key); } catch (e) { /* préférence non mémorisée */ }
-        apply(key);
-        listeners.forEach((fn) => fn(key));
+        apply(resolve());
+        listeners.forEach((fn) => fn(active));
+    }
+    /** À appeler quand la météo change : ne fait rien si l'utilisateur a fixé un thème. */
+    function refreshAuto() {
+        if (getMode() !== "auto") return;
+        const k = resolve();
+        if (k === active) return;
+        apply(k);
+        listeners.forEach((fn) => fn(active));
     }
 
     global.AltarunTheme = {
-        THEMES, DEFAULT, current, apply, set,
+        THEMES, DEFAULT, current, apply, set, resolve, refreshAuto,
+        mode: getMode,
         get: () => THEMES[current()],
         onChange: (fn) => listeners.push(fn),
     };
