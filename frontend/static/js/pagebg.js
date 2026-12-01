@@ -82,129 +82,121 @@
     function drawCity() {
         const g = ctx, { bg, acc } = base(g);
         const R = rand(31);
-        const ink = bg.map((v) => Math.min(255, v * 2.4 + 34));
-        // Repère « carte » : 1 unité = 1 m ; origine au centre du bouchon (centre historique)
-        const s = Math.min(W * 0.75, H) / 3300;
-        const ox = W * 0.42, oy = H * 0.66;
-        const P = (x, y) => [ox + x * s, oy + y * s];
-        const line = (pts, w, col) => { g.beginPath(); pts.forEach(([x, y], i) => { const [a, b] = P(x, y); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.strokeStyle = col; g.lineWidth = w; g.stroke(); };
-        const smooth = (pts, w, col) => {
-            g.beginPath(); const q = pts.map(([x, y]) => P(x, y));
-            g.moveTo(q[0][0], q[0][1]);
+        const ink = bg.map((v) => Math.min(255, v * 2.6 + 40));
+        const water = [92, 150, 205];
+        // Tracé relevé sur un plan de Troyes (repère 1400 × 1100, nord en haut, 1 unité ≈ 1 m)
+        const s = Math.min(W / 2700, H / 1750);
+        const ox = W * 0.38 - 715 * s, oy = H * 0.69 - 540 * s;
+        const P = ([x, y]) => [ox + x * s, oy + y * s];
+        function path(pts, closed) {
+            const q = pts.map(P);
+            g.beginPath(); g.moveTo(q[0][0], q[0][1]);
             for (let i = 1; i < q.length - 1; i++) g.quadraticCurveTo(q[i][0], q[i][1], (q[i][0] + q[i + 1][0]) / 2, (q[i][1] + q[i + 1][1]) / 2);
-            g.lineTo(q[q.length - 1][0], q[q.length - 1][1]); g.strokeStyle = col; g.lineWidth = w; g.stroke();
-        };
-        const distSeg = (px, py, [ax, ay], [bx, by]) => { const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(px - ax - t * dx, py - ay - t * dy); };
-        const near = (pts, x, y, d) => pts.some((p, i) => i && distSeg(x, y, pts[i - 1], p) < d);
-
-        // --- géographie (schématique) : le bouchon, la Seine, le canal, le chemin de fer
-        const cork = [];
-        for (let i = 0; i <= 120; i++) {
-            const t = (i / 120) * TAU, c = Math.cos(t), sn = Math.sin(t);
-            // tête ronde à l'est (cité, cathédrale), corps allongé à l'ouest, étranglement au canal
-            const x = c > 0 ? 160 + 330 * c : 160 + 820 * c;
-            const y = sn * (c > 0 ? 330 : 360 - 60 * Math.max(0, -c - 0.85) * 6);
-            cork.push([x, y]);
+            g.lineTo(q[q.length - 1][0], q[q.length - 1][1]);
+            if (closed) g.closePath();
         }
-        const seine = [[2300, -1900], [1700, -1250], [1250, -900], [900, -760], [520, -820], [120, -980], [-420, -1050], [-900, -980], [-1500, -1180], [-2300, -1500]];
-        const seine2 = [[2300, 1700], [1600, 1100], [1100, 700], [700, 520], [480, 200], [430, -300], [520, -820]];
-        const canal = [[120, 1900], [140, 900], [160, 330], [160, -330], [170, -900], [140, -2000]];
-        const rail = [[-2600, -1500], [-1600, -900], [-1050, -260], [-900, 120], [-700, 800], [-200, 1500], [600, 2200]];
-        const parks = [[[-1700, 900], 260, 170], [[1250, 1150], 300, 200], [[1500, -380], 200, 150], [[-300, 1250], 180, 120]];
+        const stroke = (pts, w, col, closed) => { path(pts, closed); g.strokeStyle = col; g.lineWidth = w; g.lineCap = "round"; g.lineJoin = "round"; g.stroke(); };
 
-        // --- îlots bâtis : texture fine, sauf sur l'eau, le rail et les parcs
-        const step = 70;
-        const half = Math.ceil(Math.max(W, H) / s / 2 / step) + 2;
-        const inCork = (x, y) => { let inside = false; for (let i = 0, j = cork.length - 1; i < cork.length; j = i++) { const [xi, yi] = cork[i], [xj, yj] = cork[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside; } return inside; };
-        for (let gx = -half; gx <= half; gx++) for (let gy = -half; gy <= half; gy++) {
-            const x = gx * step + (R() - 0.5) * 20, y = gy * step + (R() - 0.5) * 20;
-            const [sx, sy] = P(x, y);
-            if (sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue;
-            if (near(seine, x, y, 90) || near(seine2, x, y, 70) || near(canal, x, y, 40) || near(rail, x, y, 45)) continue;
-            if (parks.some(([[px, py], rx, ry]) => ((x - px) / rx) ** 2 + ((y - py) / ry) ** 2 < 1)) continue;
-            const dense = inCork(x, y);
-            const dist = Math.hypot(x - 160, y);
-            if (!dense && R() < Math.min(0.75, dist / 3800)) continue; // la ville se desserre vers l'extérieur
-            const n = dense ? 4 : 2 + Math.floor(R() * 2);
-            for (let k = 0; k < n; k++) {
-                const bw = (dense ? 14 + R() * 18 : 12 + R() * 22) * s, bh = (dense ? 12 + R() * 16 : 10 + R() * 16) * s;
-                const bx = sx + (R() - 0.5) * step * 0.62 * s, by = sy + (R() - 0.5) * step * 0.62 * s;
-                g.fillStyle = rgba(ink, dense ? 0.32 + R() * 0.16 : 0.16 + R() * 0.14);
-                g.save(); g.translate(bx, by); g.rotate(dense ? (R() - 0.5) * 1.2 : (R() - 0.5) * 0.3); g.fillRect(-bw / 2, -bh / 2, bw, bh); g.restore();
-            }
+        // --- boulevards : le bouchon de champagne (corps au sud-ouest, tête au nord-est)
+        const ring = [
+            [190, 555], [330, 490], [450, 440], [560, 392], [640, 345],          // bd Gambetta
+            [615, 262], [652, 175], [730, 118], [820, 94], [920, 84], [1010, 72], // bd Danton, quai de la Seine
+            [1110, 78], [1200, 104], [1236, 160], [1244, 300], [1222, 430],       // cours Jacquin, bd Barbusse
+            [1180, 560], [1120, 652], [1050, 720], [975, 752], [905, 762],
+            [840, 800], [720, 858], [600, 910], [500, 960], [395, 1010],          // bd du 14 Juillet
+            [300, 900], [232, 822], [200, 760],                                   // bd Victor Hugo
+            [182, 650], [190, 555],                                               // bd Carnot
+        ];
+        // --- eau
+        const seine = [[800, -40], [835, 40], [880, 72], [1010, 58], [1120, 64], [1210, 96], [1252, 160], [1262, 300], [1240, 450], [1180, 620], [1105, 702], [1046, 766], [1036, 830], [1074, 884], [1124, 942], [1180, 1004], [1214, 1120]];
+        const branch = [[880, 72], [800, 96], [716, 128], [655, 185], [638, 262], [660, 336]];
+        const bassin = [[660, 336], [705, 408], [770, 470], [835, 560], [880, 650], [918, 742]];
+        // --- axes principaux (pas toutes les rues)
+        const streets = [
+            [[205, 640], [330, 600], [450, 560], [560, 515], [650, 470], [705, 438]],      // rue Émile Zola
+            [[232, 722], [380, 680], [520, 636], [660, 575], [790, 515]],                  // rue Général de Gaulle / Monnaie
+            [[450, 440], [490, 540], [530, 640], [570, 760], [600, 905]],                  // rue de la République
+            [[330, 490], [370, 600], [400, 720], [430, 840], [460, 975]],                  // rue de la Paix / Turenne
+            [[650, 470], [700, 560], [745, 660], [790, 790]],                              // rue Raymond Poincaré
+            [[770, 470], [880, 440], [980, 420], [1090, 405], [1222, 410]],                // rue de la Cité
+            [[690, 300], [800, 260], [900, 225], [1020, 195], [1150, 175]],                // rue de la Paix (tête)
+            [[880, 650], [960, 600], [1060, 560], [1180, 540]],                            // rue de l'Isle
+            [[900, 225], [930, 330], [960, 430], [1000, 560], [1030, 700]],                // rue Mitantier / Michelet
+        ];
+        const radials = [
+            [[560, 392], [520, 250], [490, 120], [470, -60]],     // vers Paris (N19)
+            [[330, 490], [230, 400], [120, 320], [-60, 240]],     // vers Provins
+            [[182, 650], [80, 700], [-60, 720]],                  // quartier de la gare
+            [[200, 780], [90, 800], [-60, 810]],                  // vers Sens
+            [[395, 1010], [330, 1090], [260, 1180]],              // vers le sud-ouest
+            [[600, 910], [630, 1020], [660, 1180]],               // vers Auxerre
+            [[905, 762], [960, 900], [1010, 1180]],               // bd Jules Guesde
+            [[1200, 104], [1300, 70], [1460, 30]],                // vers l'A26
+            [[1222, 430], [1340, 400], [1460, 380]],              // vers Nancy
+            [[1046, 766], [1180, 790], [1300, 830], [1460, 860]], // vers Saint-Julien
+        ];
+        const rail = [[120, 1180], [110, 900], [95, 700], [80, 500], [50, 300], [10, 100], [-40, -60]];
+
+        // intérieur du bouchon légèrement teinté
+        path(ring, true); g.fillStyle = rgba(acc, 0.045); g.fill();
+        // rues secondaires très discrètes : uniquement dans le bouchon
+        g.save(); path(ring, true); g.clip();
+        for (let k = 0; k < 70; k++) {
+            const x = 200 + R() * 1050, y = 80 + R() * 920, a = 0.55 + (R() < 0.5 ? 0 : Math.PI / 2) + (R() - 0.5) * 0.4, l = 50 + R() * 110;
+            stroke([[x, y], [x + Math.cos(a) * l, y + Math.sin(a) * l]], 1, rgba(ink, 0.14));
         }
-        // parcs
-        parks.forEach(([[px, py], rx, ry]) => { const [a, b] = P(px, py); g.beginPath(); g.ellipse(a, b, rx * s, ry * s, 0.25, 0, TAU); g.fillStyle = "rgba(70,110,78,0.28)"; g.fill(); });
+        g.restore();
+        // radiales et rues principales
+        radials.forEach((r) => stroke(r, 2, rgba(ink, 0.32)));
+        streets.forEach((r) => stroke(r, 1.6, rgba(ink, 0.42)));
+        // voie ferrée
+        stroke(rail, 2, rgba(ink, 0.4)); g.setLineDash([1.5, 6]); stroke(rail, 6, rgba(ink, 0.3)); g.setLineDash([]);
+        // la Seine, son bras et le bassin de la Préfecture
+        stroke(seine, 7, rgba(water, 0.42)); stroke(seine, 1.5, rgba(water, 0.7));
+        stroke(branch, 4, rgba(water, 0.38));
+        stroke(bassin, 6, rgba(water, 0.45)); stroke(bassin, 1.2, rgba(water, 0.7));
+        // les boulevards, élément signature
+        g.save(); g.shadowColor = rgba(acc, 0.6); g.shadowBlur = 18;
+        stroke(ring, 3.2, rgba(acc, 0.85), true); g.restore();
+        stroke(ring, 1, "rgba(255,255,255,0.35)", true);
 
-        // --- rues : maillage en dehors du centre, ruelles serrées dedans
-        g.lineCap = "round";
-        for (let gx = -half; gx <= half; gx += 2) {
-            const pts = []; for (let gy = -half; gy <= half; gy++) pts.push([gx * step + Math.sin(gy * 0.7 + gx) * 18, gy * step]);
-            line(pts, 1, rgba(ink, 0.22));
-        }
-        for (let gy = -half; gy <= half; gy += 2) {
-            const pts = []; for (let gx = -half; gx <= half; gx++) pts.push([gx * step, gy * step + Math.cos(gx * 0.6 + gy) * 18]);
-            line(pts, 1, rgba(ink, 0.22));
-        }
-        for (let k = 0; k < 120; k++) { // ruelles médiévales du bouchon
-            let x = -560 + R() * 1100, y = -300 + R() * 600;
-            if (!inCork(x, y)) continue;
-            const a = R() * TAU, l = 60 + R() * 160;
-            line([[x, y], [x + Math.cos(a) * l, y + Math.sin(a) * l]], 1, rgba(ink, 0.4));
-        }
-        // grands axes qui rayonnent depuis les boulevards
-        [[-660, 0, -2600, 200], [-500, -330, -1900, -2000], [-300, 340, -1500, 2200], [490, 0, 2600, -200], [400, 230, 2100, 1900], [350, -260, 1600, -2200], [160, 330, 300, 2200], [-200, -350, -500, -2200]]
-            .forEach(([a, b, c, d]) => smooth([[a, b], [(a + c) / 2 + 80, (b + d) / 2 - 60], [c, d]], 2.2, rgba(ink, 0.55)));
-
-        // --- eau et voie ferrée
-        smooth(seine, 18 * s + 6, "rgba(56,104,150,0.45)"); smooth(seine, 2, "rgba(140,190,235,0.35)");
-        smooth(seine2, 12 * s + 4, "rgba(56,104,150,0.4)");
-        line(canal, 8 * s + 3, "rgba(56,104,150,0.5)");
-        line(rail, 3, rgba(ink, 0.55));
-        g.setLineDash([2, 7]); line(rail, 7, rgba(ink, 0.35)); g.setLineDash([]);
-
-        // --- boulevards du bouchon de champagne (élément signature)
-        g.beginPath(); cork.forEach(([x, y], i) => { const [a, b] = P(x, y); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.closePath();
-        g.fillStyle = rgba(acc, 0.04); g.fill();
-        g.save(); g.shadowColor = rgba(acc, 0.55); g.shadowBlur = 16; g.strokeStyle = rgba(acc, 0.75); g.lineWidth = 3; g.stroke(); g.restore();
-
-        // --- repères nommés
-        const label = (x, y, text, size = 10.5, col = "rgba(255,255,255,0.45)", rot = 0, spacing = 0.12) => {
-            const [a, b] = P(x, y); g.save(); g.translate(a, b); g.rotate(rot);
-            g.font = `600 ${size}px Inter, sans-serif`; g.fillStyle = col; g.textAlign = "center"; g.textBaseline = "middle";
-            if ("letterSpacing" in g) g.letterSpacing = `${spacing}em`;
+        // repères
+        const label = (pt, text, opts = {}) => {
+            const [a, b] = P(pt); g.save(); g.translate(a, b); g.rotate(opts.rot || 0);
+            g.font = `${opts.weight || 600} ${opts.size || 10}px Inter, sans-serif`; g.fillStyle = opts.col || "rgba(255,255,255,0.5)";
+            g.textAlign = "center"; g.textBaseline = "middle"; if ("letterSpacing" in g) g.letterSpacing = "0.14em";
             g.fillText(text.toUpperCase(), 0, 0); g.restore();
         };
-        const poi = (x, y) => { const [a, b] = P(x, y); g.beginPath(); g.arc(a, b, 3, 0, TAU); g.fillStyle = "rgba(255,255,255,0.7)"; g.fill(); };
-        label(-250, 20, "Bouchon de Troyes", 11, rgba(acc, 0.8));
-        poi(330, -40); label(330, -80, "Cathédrale", 9.5);
-        poi(-180, 120); label(-180, 160, "Hôtel de Ville", 9.5);
-        poi(-950, 40); label(-950, 0, "Gare", 9.5);
-        label(185, 700, "Canal de la Haute-Seine", 9, "rgba(150,195,235,0.5)", -Math.PI / 2);
-        label(-300, -1080, "La Seine", 10, "rgba(150,195,235,0.55)", 0.12);
-        label(W > 900 ? -1550 : -900, -800, "Bd Gambetta", 8.5, "rgba(255,255,255,0.3)", -0.9);
+        const poi = (pt) => { const [a, b] = P(pt); g.beginPath(); g.arc(a, b, 3.2, 0, TAU); g.fillStyle = "rgba(255,255,255,0.8)"; g.fill(); g.beginPath(); g.arc(a, b, 7, 0, TAU); g.strokeStyle = "rgba(255,255,255,0.2)"; g.lineWidth = 1; g.stroke(); };
+        poi([985, 330]); label([985, 300], "Cathédrale");
+        poi([545, 565]); label([545, 598], "Hôtel de Ville");
+        poi([775, 565]); label([700, 640], "Préfecture", { size: 8.5, col: "rgba(255,255,255,0.35)" });
+        poi([80, 660]); label([80, 630], "Gare");
+        label([848, 600], "Bassin de la Préfecture", { size: 8, col: rgba(water, 0.75), rot: 1.05 });
+        label([1290, 380], "La Seine", { size: 9, col: rgba(water, 0.8), rot: -1.45 });
+        label([420, 470], "Bd Gambetta", { size: 8, col: "rgba(255,255,255,0.32)", rot: -0.4 });
+        label([600, 935], "Bd du 14 Juillet", { size: 8, col: "rgba(255,255,255,0.32)", rot: -0.42 });
+        label([560, 770], "Bouchon de Troyes", { size: 10.5, col: rgba(acc, 0.85), weight: 700 });
 
-        // --- clubs : un point lumineux par club, reliés par la sortie collective
+        // clubs : un point lumineux par club + parcours de la sortie collective
         const names = [...document.querySelectorAll(".club-card h2")].map((h) => h.childNodes[0].textContent.trim());
-        const spots = [[-150, 880], [1300, 520], [-1250, 560], [900, -1250], [-1700, -300]];
-        const pts = spots.map(([x, y]) => P(x, y));
+        const spots = [[700, 1010], [1390, 640], [30, 900], [380, 260], [1150, 1000]];
         g.setLineDash([3, 6]);
-        smooth([spots[0], [-650, 420], [-600, -360], [480, -260], spots[1], [800, 900], spots[0]], 2, rgba(acc, 0.55));
+        stroke([spots[0], [600, 905], [520, 636], [650, 470], [770, 470], [980, 420], [1222, 430], spots[1], [1180, 790], [905, 762], spots[0]], 2, rgba(acc, 0.55));
         g.setLineDash([]);
         names.slice(0, spots.length).forEach((name, i) => {
-            const [x, y] = pts[i];
-            [26, 14].forEach((r, j) => { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fillStyle = rgba(acc, j ? 0.24 : 0.09); g.fill(); });
+            const [x, y] = P(spots[i]);
+            [24, 12].forEach((r, j) => { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fillStyle = rgba(acc, j ? 0.25 : 0.09); g.fill(); });
             pin(x, y + 5, name, i === 0);
         });
-        // lumière urbaine + fondu sous l'en-tête
-        for (let i = 0; i < 380; i++) { g.fillStyle = `rgba(255,226,170,${0.1 + R() * 0.25})`; g.fillRect(R() * W, H * 0.3 + R() * H * 0.7, 1.3, 1.3); }
-        const fade = g.createLinearGradient(0, 0, 0, H * 0.5);
-        fade.addColorStop(0, rgba(bg, 0.94)); fade.addColorStop(1, rgba(bg, 0));
-        g.fillStyle = fade; g.fillRect(0, 0, W, H * 0.5);
-        const fx = g.createLinearGradient(W * 0.72, 0, W, 0);
-        fx.addColorStop(0, rgba(bg, 0)); fx.addColorStop(1, rgba(bg, 0.6));
-        g.fillStyle = fx; g.fillRect(W * 0.72, 0, W * 0.28, H);
-        grain(g, 0.35);
+        // fondu sous l'en-tête et vers le panneau de droite
+        const fade = g.createLinearGradient(0, 0, 0, H * 0.48);
+        fade.addColorStop(0, rgba(bg, 0.95)); fade.addColorStop(1, rgba(bg, 0));
+        g.fillStyle = fade; g.fillRect(0, 0, W, H * 0.48);
+        const vg = g.createRadialGradient(W * 0.42, H * 0.7, H * 0.25, W * 0.42, H * 0.7, W * 0.75);
+        vg.addColorStop(0, rgba(bg, 0)); vg.addColorStop(1, rgba(bg, 0.7));
+        g.fillStyle = vg; g.fillRect(0, 0, W, H);
+        grain(g, 0.3);
     }
 
     function pin(x, y, label, strong, side) {
