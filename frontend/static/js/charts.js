@@ -1,6 +1,7 @@
 /* ==========================================================================
    Altarun : mini librairie de graphiques SVG (vanilla JS, zéro dépendance)
    --------------------------------------------------------------------------
+   Volontairement légère (pas de dépendance JS lourde).
    Chaque fonction :
      - dessine dans un conteneur DOM (responsive : se redessine au resize),
      - gère son calque de survol (tooltip),
@@ -11,8 +12,8 @@
 
     const NS = "http://www.w3.org/2000/svg";
     const C = {
-        grid: "rgba(255,255,255,0.06)",
-        axis: "rgba(255,255,255,0.18)",
+        grid: "rgba(255,255,255,0.05)",
+        axis: "rgba(255,255,255,0.12)",
         muted: "#8a8a93",
         text: "#c9c9cf",
         surface: "#101318",
@@ -179,7 +180,7 @@
             // grille + axe Y
             const g = el("g", {}, svg);
             ticks.forEach((t) => {
-                el("line", { x1: m.l, x2: width - m.r, y1: y(t), y2: y(t), stroke: C.grid, "stroke-dasharray": "2 4" }, g);
+                if (!opts.capsule) el("line", { x1: m.l, x2: width - m.r, y1: y(t), y2: y(t), stroke: C.grid, "stroke-dasharray": "2 4" }, g);
                 const tx = el("text", { x: m.l - 8, y: y(t) + 4, "text-anchor": "end", class: "viz-tick" }, g);
                 tx.textContent = fmt(t);
             });
@@ -192,25 +193,25 @@
                 const maxChars = Math.max(4, Math.floor((band * every) / 6.4));
                 tx.textContent = lab.length > maxChars ? lab.slice(0, maxChars - 1) + "…" : lab;
             });
-            if (bars.length) el("line", { x1: m.l, x2: width - m.r, y1: y(0), y2: y(0), stroke: C.axis }, g);
+            if (bars.length && !opts.capsule) el("line", { x1: m.l, x2: width - m.r, y1: y(0), y2: y(0), stroke: C.axis }, g);
 
             // barres
-            const bw = Math.min(opts.capsule ? 20 : 24, Math.max(2, band * (opts.capsule ? 0.56 : 0.66)));
+            const bw = Math.min(opts.capsule ? 18 : 24, Math.max(2, band * (opts.capsule ? 0.5 : 0.66)));
             if (opts.capsule && bars.length === 1) {
                 // Barres « capsule » : rail de fond + pilule ; la barre mise en avant prend l'accent
                 const gid = "cap" + Math.random().toString(36).slice(2, 8);
                 const defs = el("defs", {}, svg);
                 const grad = el("linearGradient", { id: gid, x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
-                el("stop", { offset: "0%", "stop-color": "#f4f5f7" }, grad);
-                el("stop", { offset: "100%", "stop-color": "#8d929b" }, grad);
+                el("stop", { offset: "0%", "stop-color": "#ffffff", "stop-opacity": "0.8" }, grad);
+                el("stop", { offset: "100%", "stop-color": "#ffffff", "stop-opacity": "0.26" }, grad);
                 const hl = opts.highlight == null ? -1 : opts.highlight;
                 const ga = gid + "a", gradA = el("linearGradient", { id: ga, x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
                 el("stop", { offset: "0%", "stop-color": opts.accent || bars[0].color }, gradA);
-                el("stop", { offset: "100%", "stop-color": opts.accent || bars[0].color, "stop-opacity": "0.55" }, gradA);
+                el("stop", { offset: "100%", "stop-color": opts.accent || bars[0].color, "stop-opacity": "0.4" }, gradA);
                 const rad = bw / 2;
                 bars[0].values.forEach((v, i) => {
                     const bx = x(i) - bw / 2;
-                    el("rect", { x: bx, y: m.t, width: bw, height: y(0) - m.t, rx: rad, fill: "rgba(255,255,255,0.045)" }, svg);
+                    el("rect", { x: bx, y: m.t, width: bw, height: y(0) - m.t, rx: rad, fill: "rgba(255,255,255,0.05)" }, svg);
                     if (!v || v <= 0) return;
                     const hgt = Math.max(bw, y(0) - y(v));
                     el("rect", { x: bx, y: y(0) - hgt, width: bw, height: hgt, rx: rad, fill: `url(#${i === hl ? ga : gid})`, class: "viz-bar" }, svg);
@@ -260,7 +261,7 @@
                     d += (pen ? "L" : "M") + x(i).toFixed(1) + "," + y(v).toFixed(1);
                     pen = true;
                 });
-                if (!l.noPath) el("path", { d, fill: "none", stroke: l.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round", "stroke-dasharray": l.dashed ? "5 4" : "none", class: l.glow ? "viz-line-glow" : null, style: `color:${l.color}` }, svg);
+                if (!l.noPath) el("path", { d, fill: "none", stroke: l.color, "stroke-width": l.width || 2, opacity: l.opacity == null ? 1 : l.opacity, "stroke-linejoin": "round", "stroke-linecap": "round", "stroke-dasharray": l.dashed ? "5 4" : "none", class: l.glow ? "viz-line-glow" : null, style: `color:${l.color}` }, svg);
                 if (l.dots) {
                     l.values.forEach((v, i) => {
                         if (v == null || !isFinite(v)) return;
@@ -288,7 +289,8 @@
             const hit = el("rect", { x: m.l, y: m.t, width: iw, height: ih, fill: "transparent" }, svg);
             hit.addEventListener("pointermove", (evt) => {
                 const rect = svg.getBoundingClientRect();
-                const i = Math.max(0, Math.min(n - 1, Math.floor((evt.clientX - rect.left - m.l) / band)));
+                const k = rect.width / width || 1; // affichage mis à l'échelle (mode cadre iPad)
+                const i = Math.max(0, Math.min(n - 1, Math.floor(((evt.clientX - rect.left) / k - m.l) / band)));
                 cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i));
                 cross.setAttribute("visibility", "visible");
                 const rows = [];
@@ -358,7 +360,8 @@
             const hit = el("rect", { x: m.l, y: m.t, width: iw, height: ih, fill: "transparent" }, svg);
             hit.addEventListener("pointermove", (evt) => {
                 const r = svg.getBoundingClientRect();
-                const px = evt.clientX - r.left, py = evt.clientY - r.top;
+                const k = r.width / width || 1;
+                const px = (evt.clientX - r.left) / k, py = (evt.clientY - r.top) / k;
                 let best = null, bd = 24 * 24;
                 all.forEach((p) => { const d = (p._cx - px) ** 2 + (p._cy - py) ** 2; if (d < bd) { bd = d; best = p; } });
                 if (!best) { ring.setAttribute("visibility", "hidden"); hideTip(); return; }
@@ -544,22 +547,21 @@
     // ------------------------------------------------- petite courbe (tuile KPI)
     function sparkline(container, values, color) {
         const draw = () => {
-            const { svg, width, height } = svgRoot(container, 34, 60);
+            const { svg, width, height } = svgRoot(container, container.clientHeight > 20 ? container.clientHeight : 34, 60);
             const v = values.filter((x) => x != null);
             if (v.length < 2) return;
             const min = Math.min(...v), max = Math.max(...v);
-            const X = (i) => 2 + (i / (values.length - 1)) * (width - 8);
-            const Y = (val) => 4 + (1 - (val - min) / (max - min || 1)) * (height - 8);
+            const X = (i) => 1 + (i / (values.length - 1)) * (width - 6);
+            const Y = (val) => 3 + (1 - (val - min) / (max - min || 1)) * (height - 6);
             let d = "";
-            values.forEach((val, i) => { if (val != null) d += (d ? "L" : "M") + X(i) + "," + Y(val); });
-            // Aire en dégradé sous la courbe
+            values.forEach((val, i) => { if (val != null) d += (d ? "L" : "M") + X(i).toFixed(1) + "," + Y(val).toFixed(1); });
             const gid = "sp" + Math.random().toString(36).slice(2, 8);
             const grad = el("linearGradient", { id: gid, x1: 0, y1: 0, x2: 0, y2: 1 }, el("defs", {}, svg));
-            el("stop", { offset: "0%", "stop-color": color, "stop-opacity": "0.28" }, grad);
+            el("stop", { offset: "0%", "stop-color": color, "stop-opacity": "0.16" }, grad);
             el("stop", { offset: "100%", "stop-color": color, "stop-opacity": "0" }, grad);
             el("path", { d: d + `L${X(values.length - 1)},${height}L${X(0)},${height}Z`, fill: `url(#${gid})` }, svg);
-            el("path", { d, fill: "none", stroke: color, "stroke-width": 1.75, "stroke-linecap": "round", "stroke-linejoin": "round", class: "viz-line-glow", style: `color:${color}` }, svg);
-            el("circle", { cx: X(values.length - 1), cy: Y(values[values.length - 1]), r: 3.5, fill: "#fff", stroke: color, "stroke-width": 2 }, svg);
+            el("path", { d, fill: "none", stroke: color, "stroke-width": 1.5, "stroke-linecap": "round", "stroke-linejoin": "round" }, svg);
+            el("circle", { cx: X(values.length - 1), cy: Y(values[values.length - 1]), r: 2.6, fill: color }, svg);
         };
         mount(container, draw);
     }
@@ -570,25 +572,35 @@
     /** opts = { value, min, max, format, caption, color, zone: [from, to] } */
     function gauge(container, opts) {
         const draw = () => {
-            const { svg, width } = svgRoot(container, 92, 120);
+            const H = opts.height || Math.max(84, Math.min(130, container.clientHeight || 96));
+            const { svg, width } = svgRoot(container, H, 120);
             svg.classList.add("viz-gauge");
-            const cx = width / 2, cy = 82, r = Math.min(width / 2 - 16, 66);
+            const sw = opts.stroke || 9;
+            const r = Math.max(30, Math.min(width / 2 - 22, H - 34));
+            const cx = width / 2, cy = 8 + r + 12;
             const t = (v) => Math.PI + ((Math.max(opts.min, Math.min(opts.max, v)) - opts.min) / (opts.max - opts.min)) * Math.PI;
             const pt = (a, rr) => [cx + Math.cos(a) * rr, cy + Math.sin(a) * rr];
             const arc = (a0, a1, rr) => { const [x0, y0] = pt(a0, rr), [x1, y1] = pt(a1, rr); return `M${x0},${y0}A${rr},${rr} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${x1},${y1}`; };
-            for (let k = 0; k <= 40; k++) {
-                const a = Math.PI + (k / 40) * Math.PI, major = k % 10 === 0;
-                const [x0, y0] = pt(a, r + 7), [x1, y1] = pt(a, r + (major ? 13 : 10));
-                el("line", { x1: x0, y1: y0, x2: x1, y2: y1, stroke: major ? "rgba(255,255,255,0.35)" : "rgba(255,255,255,0.14)", "stroke-width": 1 }, svg);
+            // graduations ; la zone optimale est plus marquée
+            const z = opts.zone ? [t(opts.zone[0]), t(opts.zone[1])] : null;
+            const N = 44;
+            for (let k = 0; k <= N; k++) {
+                const a = Math.PI + (k / N) * Math.PI;
+                const inZone = z && a >= z[0] - 1e-6 && a <= z[1] + 1e-6;
+                const [x0, y0] = pt(a, r + sw / 2 + 5), [x1, y1] = pt(a, r + sw / 2 + (k % 11 === 0 ? 11 : 8));
+                el("line", { x1: x0, y1: y0, x2: x1, y2: y1, stroke: inZone ? "rgba(255,255,255,0.62)" : "rgba(255,255,255,0.2)", "stroke-width": 1 }, svg);
             }
-            el("path", { d: arc(Math.PI, 2 * Math.PI, r), fill: "none", stroke: "rgba(255,255,255,0.08)", "stroke-width": 6, "stroke-linecap": "round" }, svg);
-            if (opts.zone) el("path", { d: arc(t(opts.zone[0]), t(opts.zone[1]), r - 9), fill: "none", stroke: "rgba(255,255,255,0.22)", "stroke-width": 2, "stroke-linecap": "round" }, svg);
+            el("path", { d: arc(Math.PI, 2 * Math.PI, r), fill: "none", stroke: "rgba(255,255,255,0.09)", "stroke-width": sw, "stroke-linecap": "round" }, svg);
             const a1 = t(opts.value);
-            if (a1 > Math.PI + 0.01) el("path", { d: arc(Math.PI, a1, r), fill: "none", stroke: opts.color, "stroke-width": 6, "stroke-linecap": "round", class: "viz-line-glow", style: `color:${opts.color}` }, svg);
-            const [kx, ky] = pt(a1, r);
-            el("circle", { cx: kx, cy: ky, r: 5, fill: "#fff", stroke: opts.color, "stroke-width": 2 }, svg);
-            el("text", { x: cx, y: cy - 12, "text-anchor": "middle", class: "viz-gauge-value", "font-size": 26 }, svg).textContent = opts.format(opts.value);
-            if (opts.caption) el("text", { x: cx, y: cy + 4, "text-anchor": "middle", class: "viz-gauge-caption" }, svg).textContent = opts.caption;
+            if (a1 > Math.PI + 0.01) {
+                const gid = "ga" + Math.random().toString(36).slice(2, 8);
+                const grad = el("linearGradient", { id: gid, x1: 0, y1: 0, x2: 1, y2: 0 }, el("defs", {}, svg));
+                el("stop", { offset: "0%", "stop-color": opts.color, "stop-opacity": "0.55" }, grad);
+                el("stop", { offset: "100%", "stop-color": opts.color, "stop-opacity": "1" }, grad);
+                el("path", { d: arc(Math.PI, a1, r), fill: "none", stroke: `url(#${gid})`, "stroke-width": sw, "stroke-linecap": "round" }, svg);
+            }
+            el("text", { x: cx, y: cy - 6, "text-anchor": "middle", class: "viz-gauge-value", "font-size": Math.round(Math.min(30, r * 0.5)) }, svg).textContent = opts.format(opts.value);
+            if (opts.caption) el("text", { x: cx, y: cy + 14, "text-anchor": "middle", class: "viz-gauge-caption" }, svg).textContent = opts.caption;
         };
         mount(container, draw);
     }
@@ -600,25 +612,28 @@
     function rings(container, opts) {
         container.replaceChildren();
         container.classList.add("viz-rings");
-        const total = opts.items.reduce((a, b) => a + b.value, 0) || 1;
-        const size = 196, c = size / 2, sw = 7, gap = 10;
+        const total = opts.total || opts.items.reduce((a, b) => a + b.value, 0) || 1;
+        const items = opts.items.slice(0, opts.max || 5);
+        const sw = opts.stroke || 10, gap = sw + 5;
+        const size = opts.size || Math.max(120, Math.min(170, 2 * (items.length * gap + 34)));
+        const c = size / 2;
         const svg = el("svg", { width: size, height: size, viewBox: `0 0 ${size} ${size}` }, container);
-        opts.items.forEach((it, i) => {
-            const r = c - 8 - i * gap;
-            if (r < 30) return;
-            const span = 1.62 * Math.PI, a0 = 0.69 * Math.PI;
+        items.forEach((it, i) => {
+            const r = c - sw / 2 - 2 - i * gap;
+            if (r < 26) return;
+            const span = 1.6 * Math.PI, a0 = 0.62 * Math.PI;
             const arc = (a, b) => { const p = (ang) => [c + Math.cos(ang) * r, c + Math.sin(ang) * r]; const [x0, y0] = p(a), [x1, y1] = p(b); return `M${x0},${y0}A${r},${r} 0 ${b - a > Math.PI ? 1 : 0} 1 ${x1},${y1}`; };
             el("path", { d: arc(a0, a0 + span), fill: "none", stroke: "rgba(255,255,255,0.06)", "stroke-width": sw, "stroke-linecap": "round" }, svg);
-            const share = Math.max(0.02, it.value / total);
+            const share = Math.max(0.03, it.value / total);
             const p = el("path", { d: arc(a0, a0 + span * share), fill: "none", stroke: it.color, "stroke-width": sw, "stroke-linecap": "round" }, svg);
             p.addEventListener("pointermove", (evt) => showTip(evt, it.label, [{ value: (share * 100).toFixed(0) + " %", label: it.note || "", color: it.color }]));
             p.addEventListener("pointerleave", hideTip);
         });
-        el("text", { x: c, y: c + 4, "text-anchor": "middle", class: "viz-gauge-value", "font-size": 24 }, svg).textContent = opts.centerValue;
-        el("text", { x: c, y: c + 20, "text-anchor": "middle", class: "viz-gauge-caption" }, svg).textContent = opts.centerLabel;
+        el("text", { x: c, y: c + 4, "text-anchor": "middle", class: "viz-gauge-value", "font-size": Math.round(size / 7.5) }, svg).textContent = opts.centerValue;
+        el("text", { x: c, y: c + 19, "text-anchor": "middle", class: "viz-gauge-caption" }, svg).textContent = opts.centerLabel;
         const legend = document.createElement("div");
         legend.className = "viz-rings-legend";
-        opts.items.forEach((it) => {
+        (opts.legendItems || items).forEach((it) => {
             const row = document.createElement("div");
             row.className = "viz-rings-item";
             const dot = document.createElement("i"); dot.style.background = it.color;

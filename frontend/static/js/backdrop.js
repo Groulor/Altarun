@@ -1,46 +1,334 @@
 /* ==========================================================================
-   Altarun : fond « carte topographique »
+   Altarun : fond « vue aérienne »
    --------------------------------------------------------------------------
-   Courbes de niveau générées (relief procédural + marching squares) et tracé
-   GPS de la dernière sortie longue, avec des étiquettes posées sur le tracé.
-   La teinte suit l'accent du sport sélectionné (variable CSS --accent).
+   Relief procédural ombré (bruit fractal + éclairage nord-ouest) avec
+   couvert forestier, lac et chemins, rendu une fois puis recoloré selon le
+   thème. Par-dessus : le tracé GPS de la dernière sortie longue (ou le lieu
+   de pratique pour les autres sports) et des étiquettes façon carte.
+   Tout est dessiné dans l'élément hôte (#app), en coordonnées de cet élément.
    ========================================================================== */
 (function (global) {
     "use strict";
 
-    let canvas, ctx, pinsLayer, accent = "#ff8a4c", route = null, seed = 7, area = null;
+    const SCALE = 0.5; // le relief est calculé en demi-résolution puis lissé
+    let host, terrainCv, overlayCv, pinsLayer;
+    let field = null;            // { w, h, shade, forest, tree, water, contour }
+    let theme = null;            // palette du thème courant
+    let scene = { route: null, venue: null };
+    let area = null;
+    let lastPts = null, lastFocus = null;
+    const seed = 11;
 
-    // ---------------------------------------------------------------- relief
-    function rand(s) { return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646; }
-    function makeField() {
-        const r = rand(seed);
-        const hills = Array.from({ length: 9 }, () => ({ x: r(), y: r(), s: 0.08 + r() * 0.22, h: 0.4 + r() * 0.9 }));
-        const waves = Array.from({ length: 4 }, () => ({ fx: 2 + r() * 5, fy: 2 + r() * 5, p: r() * 6.28, a: 0.05 + r() * 0.08 }));
-        return (x, y) => {
-            let v = 0;
-            for (const k of hills) { const dx = x - k.x, dy = (y - k.y) * 1.3; v += k.h * Math.exp(-(dx * dx + dy * dy) / (2 * k.s * k.s)); }
-            for (const w of waves) v += w.a * Math.sin(x * w.fx * 6.28 + w.p) * Math.cos(y * w.fy * 6.28 + w.p);
-            return v;
-        };
+    // ---------------------------------------------------------------- bruit
+    function hash(x, y) {
+        let h = (x * 374761393 + y * 668265263 + seed * 2147483647) | 0;
+        h = Math.imul(h ^ (h >>> 13), 1274126177);
+        return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
     }
+    function vnoise(x, y) {
+        const xi = Math.floor(x), yi = Math.floor(y);
+        const xf = x - xi, yf = y - yi;
+        const u = xf * xf * xf * (xf * (xf * 6 - 15) + 10), v = yf * yf * yf * (yf * (yf * 6 - 15) + 10);
+        const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
+        return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+    }
+    function fbm(x, y, oct) {
+        let s = 0, amp = 0.5, f = 1, norm = 0;
+        for (let i = 0; i < oct; i++) { s += amp * vnoise(x * f, y * f); norm += amp; amp *= 0.5; f *= 2.03; }
+        return s / norm;
+    }
+    const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-    // Marching squares : segments de la courbe de niveau `level`
-    function contour(grid, cols, rows, step, level, out) {
-        const lerp = (a, b) => (level - a) / (b - a);
-        for (let j = 0; j < rows - 1; j++) {
-            for (let i = 0; i < cols - 1; i++) {
-                const a = grid[j * cols + i], b = grid[j * cols + i + 1], c = grid[(j + 1) * cols + i + 1], d = grid[(j + 1) * cols + i];
-                const idx = (a > level) | ((b > level) << 1) | ((c > level) << 2) | ((d > level) << 3);
-                if (idx === 0 || idx === 15) continue;
-                const x = i * step, y = j * step;
-                const T = [x + step * lerp(a, b), y], R = [x + step, y + step * lerp(b, c)], B = [x + step * lerp(d, c), y + step], L = [x, y + step * lerp(a, d)];
-                const segs = {
-                    1: [[L, T]], 2: [[T, R]], 3: [[L, R]], 4: [[R, B]], 5: [[L, T], [R, B]], 6: [[T, B]], 7: [[L, B]],
-                    8: [[B, L]], 9: [[B, T]], 10: [[T, R], [B, L]], 11: [[B, R]], 12: [[R, L]], 13: [[R, T]], 14: [[T, L]],
-                }[idx];
-                segs.forEach((s) => out.push(s));
+    /** Calcule les canaux du relief pour une surface w × h (px logiques). */
+    function buildField(W, H) {
+        const w = Math.ceil(W * SCALE), h = Math.ceil(H * SCALE);
+        const n = w * h;
+        const height = new Float32Array(n), forest = new Float32Array(n), tree = new Float32Array(n);
+        const k = 1 / 520; // taille des reliefs : ~520 px logiques
+        for (let j = 0; j < h; j++) {
+            for (let i = 0; i < w; i++) {
+                const x = (i / SCALE) * k, y = (j / SCALE) * k;
+                // déformation de domaine : formes organiques
+                const qx = fbm(x + 1.7, y + 9.2, 3), qy = fbm(x + 8.3, y + 2.8, 3);
+                const e = fbm(x + 0.7 * qx, y + 0.7 * qy, 6);
+                const ridge = 1 - Math.abs(2 * fbm(x * 1.9 + 4.1, y * 1.9 + 1.3, 4) - 1);
+                const idx = j * w + i;
+                height[idx] = e * 0.78 + ridge * ridge * 0.22;
+                forest[idx] = smooth(0.42, 0.6, fbm(x * 1.4 + 20, y * 1.4 + 3, 3) + (e - 0.5) * 0.25);
+                // grain du sol (texture fine, façon photo aérienne)
+                tree[idx] = vnoise(i * 0.9 + 100, j * 0.9) * 0.6 + vnoise(i * 0.31, j * 0.31 + 50) * 0.4;
             }
         }
+        // ombrage (lumière nord-ouest) + lac + courbes de niveau
+        const shade = new Float32Array(n), water = new Float32Array(n), contour = new Float32Array(n);
+        const L = [-0.62, -0.62, 0.48];
+        for (let j = 0; j < h; j++) {
+            for (let i = 0; i < w; i++) {
+                const idx = j * w + i;
+                const hx = height[j * w + Math.min(w - 1, i + 1)] - height[j * w + Math.max(0, i - 1)];
+                const hy = height[Math.min(h - 1, j + 1) * w + i] - height[Math.max(0, j - 1) * w + i];
+                const nx = -hx * 26, ny = -hy * 26, nz = 1;
+                const len = Math.hypot(nx, ny, nz);
+                shade[idx] = Math.max(0, (nx * L[0] + ny * L[1] + nz * L[2]) / len);
+                water[idx] = smooth(0.34, 0.31, height[idx]);
+                const c = (height[idx] * 22) % 1;
+                contour[idx] = c < 0.06 ? 1 : 0;
+            }
+        }
+        return { W, H, w, h, height, shade, forest, tree, water, contour };
+    }
+
+    // ---------------------------------------------------------------- couleurs
+    const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+    function paintTerrain() {
+        if (!field || !theme) return;
+        const { w, h, shade, forest, tree, water, contour, height } = field;
+        const T = theme.terrain;
+        const off = document.createElement("canvas");
+        off.width = w; off.height = h;
+        const ctx = off.getContext("2d");
+        const img = ctx.createImageData(w, h);
+        const d = img.data;
+        for (let idx = 0; idx < w * h; idx++) {
+            const s = shade[idx];
+            // sol : de l'ombre à la lumière
+            let c = mix(T.low, T.high, Math.pow(s, 1.35));
+            c = mix(c, T.peak, smooth(0.6, 0.85, height[idx]) * 0.35);
+            // grain + sous-bois plus sombre sous le couvert forestier
+            c = mix(c, T.low, (tree[idx] - 0.5) * 0.18);
+            const f = forest[idx];
+            if (f > 0.01) c = mix(c, mix(T.under, T.low, s * 0.6), f * 0.85);
+            // lac
+            const wv = water[idx];
+            if (wv > 0) c = mix(c, mix(T.water, T.waterHi, s * 0.5), wv);
+            // courbes de niveau, à peine visibles
+            if (contour[idx] && wv < 0.5) c = mix(c, T.high, 0.08);
+            const o = idx * 4;
+            d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
+        }
+        ctx.putImageData(img, 0, 0);
+        const W = field.W, H = field.H;
+        const dpr = Math.min(2, global.devicePixelRatio || 1);
+        terrainCv.width = W * dpr; terrainCv.height = H * dpr;
+        terrainCv.style.width = W + "px"; terrainCv.style.height = H + "px";
+        const g = terrainCv.getContext("2d");
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+        g.drawImage(off, 0, 0, W, H);
+        const mask = pathMask(W, H);
+        drawTrees(g, W, H, mask);
+        drawPaths(g, W, H);
+    }
+
+    /** Sprites d'arbres vus du ciel (couronne éclairée au nord-ouest, ombre portée au sud-est). */
+    function treeSprites() {
+        const T = theme.terrain;
+        const out = [];
+        const rgba = (c, a) => `rgba(${c.map(Math.round).join(",")},${a})`;
+        for (let v = 0; v < 8; v++) {
+            const tone = v % 2 ? (T.crown2 || T.crown) : T.crown;
+            const r = 4.6 + (v >> 1) * 1.5, size = Math.ceil(r * 2 + 8);
+            const cv = document.createElement("canvas");
+            cv.width = cv.height = size * 2;
+            const g = cv.getContext("2d");
+            g.scale(2, 2);
+            const c = size / 2;
+            // ombre portée
+            const sh = g.createRadialGradient(c + r * 0.45, c + r * 0.45, 0, c + r * 0.45, c + r * 0.45, r * 1.15);
+            sh.addColorStop(0, rgba(T.under, 0.75)); sh.addColorStop(1, rgba(T.under, 0));
+            g.fillStyle = sh; g.beginPath(); g.arc(c + r * 0.45, c + r * 0.45, r * 1.15, 0, Math.PI * 2); g.fill();
+            // couronne
+            const spikes = T.spiky ? 9 + (v % 3) : 0;
+            g.beginPath();
+            if (spikes) {
+                for (let k = 0; k <= spikes * 2; k++) {
+                    const a = (k / (spikes * 2)) * Math.PI * 2 + v;
+                    const rr = k % 2 ? r * 0.55 : r;
+                    g.lineTo(c + Math.cos(a) * rr, c + Math.sin(a) * rr);
+                }
+            } else {
+                for (let k = 0; k <= 14; k++) {
+                    const a = (k / 14) * Math.PI * 2;
+                    const rr = r * (0.86 + 0.14 * Math.sin(a * 5 + v));
+                    g.lineTo(c + Math.cos(a) * rr, c + Math.sin(a) * rr);
+                }
+            }
+            g.closePath();
+            const cg = g.createRadialGradient(c - r * 0.35, c - r * 0.35, 0, c, c, r);
+            cg.addColorStop(0, rgba(mix(tone, T.frost, T.spiky ? 0.25 : T.frostAmount), 1));
+            cg.addColorStop(0.6, rgba(tone, 1));
+            cg.addColorStop(1, rgba(mix(tone, T.under, 0.75), 1));
+            g.fillStyle = cg; g.fill();
+            if (T.spiky) {
+                // givre sur les branches
+                g.lineCap = "round";
+                for (let k = 0; k < spikes; k++) {
+                    const a = (k / spikes) * Math.PI * 2 + v;
+                    const lit = 0.55 + 0.45 * Math.max(0, -Math.cos(a - Math.PI / 4)); // côté nord-ouest plus enneigé
+                    g.strokeStyle = rgba(T.frost, lit * T.frostAmount); g.lineWidth = 1.05;
+                    g.beginPath(); g.moveTo(c + Math.cos(a) * r * 0.3, c + Math.sin(a) * r * 0.3); g.lineTo(c + Math.cos(a) * r * 0.98, c + Math.sin(a) * r * 0.98); g.stroke();
+                }
+            }
+            out.push({ cv, size, r });
+        }
+        return out;
+    }
+
+    /** Couvert forestier : arbres semés sur une grille perturbée, densité = masque forêt. */
+    function drawTrees(g, W, H, mask) {
+        const sprites = treeSprites();
+        const r = rand(seed + 3);
+        const step = theme.terrain.treeStep || 9;
+        const mw = mask.width, md = mask.data;
+        for (let y = -step; y < H + step; y += step * 0.86) {
+            for (let x = -step; x < W + step; x += step) {
+                const px = x + (r() - 0.5) * step * 0.9, py = y + (r() - 0.5) * step * 0.9;
+                const i = Math.max(0, Math.min(field.w - 1, Math.round(px * SCALE)));
+                const j = Math.max(0, Math.min(field.h - 1, Math.round(py * SCALE)));
+                const idx = j * field.w + i;
+                const f = field.forest[idx] * (1 - field.water[idx]);
+                if (r() > f * 1.05) continue;
+                const mi = (Math.max(0, Math.min(mask.height - 1, Math.round(py / 2))) * mw + Math.max(0, Math.min(mw - 1, Math.round(px / 2)))) * 4 + 3;
+                if (md[mi] > 40) continue; // pas d'arbre sur les chemins
+                const sp = sprites[Math.floor(r() * sprites.length * (0.55 + 0.45 * f))] || sprites[0];
+                const light = 0.75 + field.shade[idx] * 0.4;
+                g.globalAlpha = Math.min(1, light);
+                g.drawImage(sp.cv, px - sp.size / 2, py - sp.size / 2, sp.size, sp.size);
+            }
+        }
+        g.globalAlpha = 1;
+    }
+
+    const PATHS = [
+            [[-0.05, 0.62], [0.22, 0.5], [0.42, 0.66], [0.66, 0.46], [1.05, 0.52]],
+            [[0.36, -0.05], [0.4, 0.2], [0.5, 0.38], [0.46, 0.62], [0.58, 1.05]],
+            [[0.7, -0.05], [0.78, 0.22], [0.9, 0.3], [1.05, 0.28]],
+    ];
+    function tracePath(g, pts) {
+        g.beginPath(); g.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length - 1; i++) {
+            const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2;
+            g.quadraticCurveTo(pts[i][0], pts[i][1], mx, my);
+        }
+        const last = pts[pts.length - 1]; g.lineTo(last[0], last[1]);
+    }
+    /** Masque des chemins (demi-résolution) pour ne pas planter d'arbres dessus. */
+    function pathMask(W, H) {
+        const cv = document.createElement("canvas");
+        cv.width = Math.ceil(W / 2); cv.height = Math.ceil(H / 2);
+        const g = cv.getContext("2d");
+        g.scale(0.5, 0.5); g.lineCap = "round"; g.lineWidth = 18; g.strokeStyle = "#000";
+        PATHS.forEach((p) => { tracePath(g, p.map(([x, y]) => [x * W, y * H])); g.stroke(); });
+        return g.getImageData(0, 0, cv.width, cv.height);
+    }
+    /** Chemins forestiers (courbes claires, légèrement bordées). */
+    function drawPaths(g, W, H) {
+        const T = theme.terrain;
+        PATHS.forEach((p, k) => {
+            const pts = p.map(([x, y]) => [x * W, y * H]);
+            const trace = () => tracePath(g, pts);
+            g.lineCap = "round"; g.lineJoin = "round";
+            trace(); g.strokeStyle = `rgba(${T.under.join(",")},0.55)`; g.lineWidth = k === 0 ? 9 : 6; g.stroke();
+            trace(); g.strokeStyle = `rgba(${T.path.join(",")},${k === 0 ? 0.5 : 0.36})`; g.lineWidth = k === 0 ? 5 : 3; g.stroke();
+        });
+    }
+
+    // ---------------------------------------------------------------- tracé
+    function rand(s) { return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646; }
+    function currentArea() {
+        const a = area && area();
+        return a || { x: field.W * 0.3, y: field.H * 0.25, w: field.W * 0.35, h: field.H * 0.35 };
+    }
+    function routePoints() {
+        const r = rand(seed + 7);
+        const a = currentArea();
+        const cx = a.x + a.w * 0.46, cy = a.y + a.h * 0.52;
+        const rx = Math.min(a.w * 0.34, 290), ry = Math.min(a.h * 0.32, 150);
+        const n = 260, pts = [];
+        const k = Array.from({ length: 4 }, () => [r() * 0.15, r() * 6.28]);
+        for (let t = 0; t <= n; t++) {
+            const ang = (t / n) * Math.PI * 2 - 2.4;
+            let m = 1;
+            k.forEach(([amp, ph], i) => (m += amp * Math.sin(ang * (i + 2) + ph)));
+            pts.push([cx + Math.cos(ang) * rx * m, cy + Math.sin(ang) * ry * m * 1.08]);
+        }
+        return pts;
+    }
+
+    function drawOverlay() {
+        if (!field) return;
+        const W = field.W, H = field.H;
+        const dpr = Math.min(2, global.devicePixelRatio || 1);
+        overlayCv.width = W * dpr; overlayCv.height = H * dpr;
+        overlayCv.style.width = W + "px"; overlayCv.style.height = H + "px";
+        const g = overlayCv.getContext("2d");
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        g.clearRect(0, 0, W, H);
+        pinsLayer.replaceChildren();
+        lastPts = null; lastFocus = null;
+        const acc = hexToRgb(theme ? theme.accent : "#a8d5ff");
+        if (scene.route) {
+            const pts = routePoints();
+            lastPts = pts;
+            const path = () => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); };
+            g.lineJoin = "round"; g.lineCap = "round";
+            path(); g.strokeStyle = "rgba(6,9,12,0.45)"; g.lineWidth = 6; g.stroke();
+            g.save(); g.shadowColor = `rgba(${acc.join(",")},0.35)`; g.shadowBlur = 8;
+            path(); g.strokeStyle = `rgba(${acc.join(",")},0.95)`; g.lineWidth = 2.6; g.stroke();
+            g.restore();
+            const marks = [
+                { at: 0, label: scene.route.name, sub: scene.route.distance, strong: true },
+                { at: 0.3, label: "km 10", sub: scene.route.pace10 },
+                { at: 0.62, label: "Côte", sub: scene.route.climb },
+            ];
+            marks.forEach((m) => {
+                const [x, y] = pts[Math.round(m.at * (pts.length - 1))];
+                addPin(x, y, m);
+                if (m.strong) lastFocus = { x, y };
+            });
+        } else if (scene.venue) {
+            const a = currentArea();
+            const x = a.x + a.w * 0.42, y = a.y + a.h * 0.56;
+            // zone mise en avant + cercles concentriques
+            g.save();
+            g.beginPath(); g.ellipse(x, y, Math.min(140, a.w * 0.2), Math.min(92, a.h * 0.2), -0.25, 0, Math.PI * 2);
+            g.fillStyle = `rgba(${acc.join(",")},0.14)`; g.fill();
+            g.strokeStyle = `rgba(${acc.join(",")},0.75)`; g.lineWidth = 1.6; g.stroke();
+            g.restore();
+            [26, 44].forEach((rr, i) => { g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.strokeStyle = `rgba(255,255,255,${0.32 - i * 0.12})`; g.lineWidth = 1; g.stroke(); });
+            addPin(x, y, { label: scene.venue.name, sub: scene.venue.sub, strong: true });
+            lastFocus = { x, y };
+            (scene.venue.others || []).forEach((o, i) => {
+                const px = a.x + a.w * [0.2, 0.8, 0.64][i % 3], py = a.y + a.h * [0.2, 0.16, 0.9][i % 3];
+                addPin(px, py, o);
+            });
+        }
+        // échelle
+        if (scene.route || scene.venue) {
+            const a = currentArea();
+            const sc = document.createElement("div");
+            sc.className = "map-scale";
+            sc.style.left = a.x + 8 + "px"; sc.style.top = a.y + a.h - 18 + "px";
+            sc.innerHTML = "<i></i><span></span>";
+            sc.querySelector("span").textContent = scene.route ? "500 m" : "50 m";
+            pinsLayer.appendChild(sc);
+        }
+    }
+
+    function addPin(x, y, m) {
+        const pin = document.createElement("div");
+        pin.className = "map-pin" + (m.strong ? " strong" : "");
+        pin.style.left = x + "px"; pin.style.top = y + "px";
+        const tag = document.createElement("span");
+        tag.className = "map-pin-tag";
+        const dot = document.createElement("em");
+        const b = document.createElement("b"); b.textContent = m.label;
+        tag.append(dot, b);
+        if (m.sub) { const s = document.createElement("small"); s.textContent = " · " + m.sub; tag.appendChild(s); }
+        const stem = document.createElement("i");
+        pin.append(tag, stem);
+        pinsLayer.appendChild(pin);
     }
 
     function hexToRgb(hex) {
@@ -48,111 +336,56 @@
         return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
     }
 
-    // ---------------------------------------------------------------- tracé
-    /** Boucle lissée dans la zone libre de l'écran d'accueil (fournie par setArea). */
-    function routePoints(w, h) {
-        const r = rand(seed + 11);
-        const a = (area && area()) || { x: w * 0.6, y: h * 0.12, w: w * 0.3, h: h * 0.3 };
-        const cx = a.x + a.w * 0.5, cy = a.y + a.h * 0.56;
-        const rx = Math.min(a.w * 0.34, 300), ry = Math.min(a.h * 0.3, 150);
-        const n = 220, pts = [];
-        const k = Array.from({ length: 4 }, () => [r() * 0.16, r() * 6.28]);
-        for (let t = 0; t <= n; t++) {
-            const a = (t / n) * Math.PI * 2;
-            let m = 1;
-            k.forEach(([amp, ph], i) => (m += amp * Math.sin(a * (i + 2) + ph)));
-            pts.push([cx + Math.cos(a) * rx * m, cy + Math.sin(a) * ry * m * 1.1]);
-        }
-        return pts;
-    }
-
-    function draw() {
-        if (!canvas) return;
-        const dpr = Math.min(2, global.devicePixelRatio || 1);
-        const w = global.innerWidth, h = global.innerHeight;
-        canvas.width = w * dpr; canvas.height = h * dpr;
-        canvas.style.width = w + "px"; canvas.style.height = h + "px";
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.clearRect(0, 0, w, h);
-
-        const [r, g, b] = hexToRgb(accent);
-        const field = makeField();
-        const step = 12, cols = Math.ceil(w / step) + 2, rows = Math.ceil(h / step) + 2;
-        const grid = new Float32Array(cols * rows);
-        for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) grid[j * cols + i] = field((i * step) / w, (j * step) / w);
-
-        // Courbes de niveau : une courbe maîtresse sur cinq, plus marquée
-        for (let l = 0; l < 26; l++) {
-            const level = 0.04 + l * 0.045;
-            const segs = [];
-            contour(grid, cols, rows, step, level, segs);
-            const major = l % 5 === 0;
-            ctx.strokeStyle = major ? `rgba(${r},${g},${b},0.20)` : "rgba(220,228,240,0.075)";
-            ctx.lineWidth = major ? 1.1 : 0.8;
-            ctx.beginPath();
-            segs.forEach(([p, q]) => { ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); });
-            ctx.stroke();
-        }
-
-        // Tracé GPS lumineux
-        const pts = routePoints(w, h);
-        const path = () => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); };
-        ctx.save();
-        ctx.lineJoin = "round"; ctx.lineCap = "round";
-        ctx.shadowColor = `rgba(${r},${g},${b},0.9)`; ctx.shadowBlur = 18;
-        ctx.strokeStyle = `rgba(${r},${g},${b},0.85)`; ctx.lineWidth = 2.6; path(); ctx.stroke();
-        ctx.shadowBlur = 0; ctx.strokeStyle = "rgba(255,255,255,0.9)"; ctx.lineWidth = 1; path(); ctx.stroke();
-        ctx.restore();
-
-        placePins(pts);
-    }
-
-    // ---------------------------------------------------------------- étiquettes
-    function placePins(pts) {
-        if (!pinsLayer) return;
-        pinsLayer.replaceChildren();
-        if (!route) return;
-        const marks = [
-            { at: 0, label: route.name, sub: route.distance, strong: true },
-            { at: 0.36, label: "km 10", sub: route.pace10 },
-            { at: 0.66, label: "Côte", sub: route.climb },
-        ];
-        marks.forEach((m) => {
-            const [x, y] = pts[Math.round(m.at * (pts.length - 1))];
-            const pin = document.createElement("div");
-            pin.className = "map-pin" + (m.strong ? " strong" : "");
-            pin.style.left = x + "px"; pin.style.top = y + "px";
-            const tag = document.createElement("span");
-            tag.className = "map-pin-tag";
-            const b = document.createElement("b"); b.textContent = m.label;
-            tag.append(b, document.createTextNode(m.sub ? " · " + m.sub : ""));
-            const dot = document.createElement("i");
-            pin.append(tag, dot);
-            pinsLayer.appendChild(pin);
-        });
-    }
-
     // ---------------------------------------------------------------- API
-    function init() {
-        if (canvas) return;
-        canvas = document.createElement("canvas");
-        canvas.className = "backdrop-canvas";
-        canvas.setAttribute("aria-hidden", "true");
-        ctx = canvas.getContext("2d");
-        const shade = document.createElement("div");
-        shade.className = "backdrop-shade";
-        pinsLayer = document.createElement("div");
-        pinsLayer.className = "backdrop-pins";
-        pinsLayer.setAttribute("aria-hidden", "true");
-        document.body.prepend(canvas, shade, pinsLayer);
-        let t;
-        global.addEventListener("resize", () => { clearTimeout(t); t = setTimeout(draw, 150); });
-        draw();
+    function size() { return { W: Math.max(320, host.clientWidth), H: Math.max(320, host.clientHeight) }; }
+    function rebuild() {
+        const { W, H } = size();
+        if (!field || field.W !== W || field.H !== H) field = buildField(W, H);
+        paintTerrain();
+        drawOverlay();
     }
-    function setAccent(color, silent) { accent = color; if (!silent) draw(); }
-    function setRoute(r) { route = r; draw(); }
-    /** fn() => { x, y, w, h } : rectangle (px, fenêtre) où poser le tracé. */
-    function setArea(fn) { area = fn; draw(); }
 
-    global.AltarunBackdrop = { init, setAccent, setRoute, setArea };
+    function init(el) {
+        if (host) return;
+        host = el || document.body;
+        terrainCv = document.createElement("canvas"); terrainCv.className = "map-terrain"; terrainCv.setAttribute("aria-hidden", "true");
+        overlayCv = document.createElement("canvas"); overlayCv.className = "map-overlay"; overlayCv.setAttribute("aria-hidden", "true");
+        const shade = document.createElement("div"); shade.className = "map-shade"; shade.setAttribute("aria-hidden", "true");
+        pinsLayer = document.createElement("div"); pinsLayer.className = "map-pins"; pinsLayer.setAttribute("aria-hidden", "true");
+        host.prepend(terrainCv, overlayCv, shade, pinsLayer);
+        let t;
+        global.addEventListener("resize", () => { clearTimeout(t); t = setTimeout(rebuild, 180); });
+    }
+    function setTheme(th) { theme = th; if (host) rebuild(); }
+    function setScene(s) { scene = { route: s.route || null, venue: s.venue || null }; if (host && field) drawOverlay(); }
+    /** fn() => { x, y, w, h } : rectangle (px, coordonnées de l'hôte) où poser le tracé. */
+    function setArea(fn) { area = fn; if (host && field) drawOverlay(); }
+    function refresh() { if (host) rebuild(); }
+
+    /** Vignette (canvas) centrée sur le tracé ou le lieu : utilisée comme « photo » de la carte détail. */
+    function thumbnail(tw, th) {
+        if (!field || !lastFocus) return null;
+        const cv = document.createElement("canvas");
+        const dpr = Math.min(2, global.devicePixelRatio || 1);
+        cv.width = tw * dpr; cv.height = th * dpr;
+        const g = cv.getContext("2d");
+        let sx, sy, sw, sh;
+        if (lastPts) {
+            const xs = lastPts.map((p) => p[0]), ys = lastPts.map((p) => p[1]);
+            const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+            sw = (maxX - minX) * 1.15; sh = sw * (th / tw);
+            if (sh < (maxY - minY) * 1.15) { sh = (maxY - minY) * 1.15; sw = sh * (tw / th); }
+            sx = (minX + maxX) / 2 - sw / 2; sy = (minY + maxY) / 2 - sh / 2;
+        } else {
+            sw = tw * 1.1; sh = th * 1.1; sx = lastFocus.x - sw / 2; sy = lastFocus.y - sh / 2;
+        }
+        const k = terrainCv.width / field.W;
+        g.drawImage(terrainCv, sx * k, sy * k, sw * k, sh * k, 0, 0, cv.width, cv.height);
+        g.drawImage(overlayCv, sx * k, sy * k, sw * k, sh * k, 0, 0, cv.width, cv.height);
+        cv.style.width = tw + "px"; cv.style.height = th + "px";
+        return cv;
+    }
+    function focusPoint() { return lastFocus; }
+
+    global.AltarunBackdrop = { init, setTheme, setScene, setArea, refresh, thumbnail, focusPoint };
 })(window);

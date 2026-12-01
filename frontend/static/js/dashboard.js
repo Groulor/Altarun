@@ -14,10 +14,10 @@
     const F = M.fmt;
 
     const PERIODS = [
-        { weeks: 4, label: "4 sem." },
-        { weeks: 12, label: "12 sem." },
-        { weeks: 26, label: "6 mois" },
-        { weeks: 52, label: "12 mois" },
+        { weeks: 4, label: "4 sem.", long: "4 dernières semaines" },
+        { weeks: 12, label: "12 sem.", long: "12 dernières semaines" },
+        { weeks: 26, label: "6 mois", long: "6 derniers mois" },
+        { weeks: 52, label: "12 mois", long: "12 derniers mois" },
     ];
     const ZONES = [
         // Rampe monochrome (thème Glass) : plus l'intensité monte, plus la barre est claire
@@ -29,9 +29,9 @@
     ];
     const SEQ = ["rgba(255,255,255,0.045)", "rgba(255,255,255,0.13)", "rgba(255,255,255,0.24)", "rgba(255,255,255,0.40)", "rgba(255,255,255,0.62)", "rgba(255,255,255,0.86)"];
     const NEUTRAL_LINE = "#e8e8ec";
-    // Accent de l'interface selon le sport sélectionné (thème Glass)
-    const ACCENTS = { all: "#ff8a4c", Run: "#ff8a4c", Swim: "#5ab0f5", Tennis: "#e8b84a", RockClimbing: "#b3a6f7", Golf: "#58cf9a" };
-    const accent = () => ACCENTS[state.sport] || ACCENTS.all;
+    // Un seul accent par thème (AltarunTheme) ; teinte « négative » douce pour les écarts défavorables
+    const accent = () => (window.AltarunTheme ? window.AltarunTheme.get().accent : "#a9d4fb");
+    const NEG = "#f3a093";
     const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
     const DOW = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
     const RUN_TYPES = { easy: "Footing", long: "Sortie longue", intervals: "Fractionné", tempo: "Tempo", race: "Compétition" };
@@ -160,13 +160,13 @@
 
     /** delta: { value, unit, digits, goodWhenUp (true|false|null) } */
     function deltaChip(d) {
-        if (!d || d.value == null || !isFinite(d.value)) return h("span", { class: "dash-delta neutral" }, "- vs préc.");
+        if (!d || d.value == null || !isFinite(d.value)) return MODE && MODE.home ? null : h("span", { class: "dash-delta neutral" }, "- vs préc.");
         if (Number(d.value.toFixed(d.digits || 0)) === 0) return h("span", { class: "dash-delta neutral" }, "± 0", h("span", { class: "dash-delta-ctx" }, " vs préc."));
         const up = d.value > 0;
         const good = d.goodWhenUp == null || Math.abs(d.value) < 1e-9 ? null : up === d.goodWhenUp;
         return h("span", { class: `dash-delta ${good == null ? "neutral" : good ? "good" : "bad"}`, title: `Comparé aux ${state.weeks} semaines précédentes` },
-            h("span", { "aria-hidden": "true" }, up ? "▲ " : d.value < 0 ? "▼ " : ""),
-            F.signed(d.value, d.digits || 0, d.unit || ""), h("span", { class: "dash-delta-ctx" }, " vs préc."));
+            h("span", { "aria-hidden": "true" }, up ? "↑ " : d.value < 0 ? "↓ " : ""),
+            F.fr(Math.abs(d.value), d.digits || 0) + (d.unit || ""), h("span", { class: "dash-delta-ctx" }, " vs préc."));
     }
 
     function tile(t) {
@@ -174,15 +174,19 @@
         if (MODE && MODE.tileOk && !MODE.tileOk(idx)) return null;
         const sp = h("div", { class: "dash-spark" });
         const gauge = t.gauge ? h("div", { class: "dash-gauge" }) : null;
-        const node = h("article", { class: "dash-tile" },
+        const chip = t.status ? statusBadge(t.status) : deltaChip(t.delta);
+        // Valeur + pastille sur une ligne qui passe à la ligne si la tuile est étroite
+        const main = gauge ? null : h("div", { class: "dash-tile-main" },
+            h("div", { class: "dash-tile-value" }, t.value, t.unit ? h("span", { class: "dash-tile-unit" }, t.unit) : null), chip);
+        const node = h("article", { class: `dash-tile${String(t.value).length > 6 ? " long" : ""}${gauge ? " has-gauge" : ""}` },
             h("div", { class: "dash-tile-label" }, t.label, t.hint ? h("span", { class: "dash-hint", title: t.hint, tabindex: 0 }, "?") : null),
-            gauge || h("div", { class: "dash-tile-value" }, t.value, t.unit ? h("span", { class: "dash-tile-unit" }, t.unit) : null),
-            t.status ? statusBadge(t.status) : deltaChip(t.delta),
+            gauge || main,
+            gauge ? chip : null,
             t.sub ? h("div", { class: "dash-tile-sub" }, t.sub) : null,
             t.spark ? sp : null);
         if (t.spark) requestAnimationFrame(() => V.sparkline(sp, t.spark.values, t.spark.color));
-        // Accueil sur écran de portable : le statut passe dans la jauge (le badge est masqué en CSS)
-        const compact = MODE && MODE.home && window.innerHeight <= 880 && t.status;
+        // Accueil : le statut passe dans la jauge (le badge est masqué en CSS)
+        const compact = MODE && MODE.home && t.status;
         if (gauge) requestAnimationFrame(() => V.gauge(gauge, { color: accent(), ...t.gauge, ...(compact ? { caption: t.status.label } : {}) }));
         return node;
     }
@@ -253,7 +257,9 @@
         const loadW = M.sum(cur, (a) => a.load) / weeks;
         const daily = M.dailyLoad(ctx.all, DATA.first, ctx.end);
         const pm = M.pmc(daily);
-        const today = pm[pm.length - 1];
+        // « Forme du jour » : état au dernier jour synchronisé (comme le Coach IA), pas à la fin de la période
+        const pmNow = M.pmc(M.dailyLoad(ctx.all, DATA.first, DATA.last));
+        const today = pmNow[pmNow.length - 1];
         const weeklyHours = bucketSeries(cur, wbks, "week", (a) => a.hours);
         const weeklyCount = bucketSeries(cur, wbks, "week", () => 1);
         // Régularité = semaines où au moins 4 sports différents ont été pratiqués
@@ -271,7 +277,7 @@
 
         root.append(h("div", { class: "dash-tiles" },
             tile({
-                label: "Volume d'entraînement", value: F.fr(hours / weeks, 1), unit: "h / sem.",
+                label: "Volume", value: F.fr(hours / weeks, 1), unit: "h / sem.",
                 delta: prev && { value: pct(hours, M.sum(prev, (a) => a.hours)), unit: " %", goodWhenUp: true },
                 sub: `${F.fr(hours, 0)} h sur la période · 5 sports`, spark: { values: weeklyHours, color: accent() },
             }),
@@ -281,7 +287,7 @@
                 sub: `${F.fr(cur.length / weeks, 1)} séances / semaine`, spark: { values: weeklyCount, color: accent() },
             }),
             tile({
-                label: "Charge hebdo (TRIMP)", value: F.fr(loadW), unit: "",
+                label: "Charge hebdo", value: F.fr(loadW), unit: "TRIMP",
                 hint: "TRIMP de Banister : durée × intensité cardiaque pondérée. Unité commune à tous les sports.",
                 delta: prev && { value: pct(loadW, M.sum(prev, (a) => a.load) / weeks), unit: " %", goodWhenUp: null },
                 sub: `Course ${F.fr((100 * M.sum(cur.filter((a) => a.sport_type === "Run"), (a) => a.load)) / (M.sum(cur, (a) => a.load) || 1))} % de la charge`,
@@ -295,7 +301,7 @@
                 sub: `Forme de fond ${F.fr(today.ctl)} · Fatigue ${F.fr(today.atl)}`,
             }),
             tile({
-                label: "Ratio aigu / chronique", value: F.fr(today.acwr, 2), unit: "",
+                label: "Ratio de charge", value: F.fr(today.acwr, 2), unit: "",
                 hint: "ACWR (Gabbett) : charge moyenne 7 j / 28 j. Zone sûre de 0,8 à 1,3 ; > 1,5 = risque de blessure accru.",
                 status: M.acwrStatus(today.acwr),
                 gauge: { value: today.acwr, min: 0.4, max: 2, zone: [0.8, 1.3], format: (v) => F.fr(v, 2), caption: "7 j / 28 j" },
@@ -337,9 +343,9 @@
             const tips = win.map((p) => p.date.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "long" }));
             c.setLegend([
                 { name: "Forme de fond (CTL 42 j)", color: NEUTRAL_LINE, line: true },
-                { name: "Fatigue (ATL 7 j)", color: "#d55181", line: true },
-                { name: "Fraîcheur (TSB) +", color: "#3987e5" },
-                { name: "Fraîcheur (TSB) −", color: "#e66767" },
+                { name: "Fatigue (ATL 7 j)", color: "#efa3bd", line: true },
+                { name: "Fraîcheur (TSB) +", color: accent() },
+                { name: "Fraîcheur (TSB) −", color: NEG },
             ]);
             const top = h("div", {}), bottom = h("div", { class: "dash-subchart" });
             c.body.append(top, h("div", { class: "dash-subchart-label" }, "Fraîcheur (TSB)"), bottom);
@@ -347,15 +353,15 @@
                 labels, tipLabels: tips,
                 lines: [
                     { name: "Forme de fond (CTL)", color: NEUTRAL_LINE, values: win.map((p) => p.ctl), area: true },
-                    { name: "Fatigue (ATL)", color: "#d55181", values: win.map((p) => p.atl) },
+                    { name: "Fatigue (ATL)", color: "#efa3bd", values: win.map((p) => p.atl) },
                 ],
                 yMin: 0, yFormat: (v) => F.fr(v), height: 200,
             });
             V.bandChart(bottom, {
                 labels, tipLabels: tips, stacked: false,
                 bars: [
-                    { name: "Fraîcheur +", color: "#3987e5", values: win.map((p) => (p.tsb >= 0 ? p.tsb : 0)) },
-                    { name: "Fraîcheur −", color: "#e66767", values: win.map((p) => (p.tsb < 0 ? p.tsb : 0)) },
+                    { name: "Fraîcheur +", color: accent(), values: win.map((p) => (p.tsb >= 0 ? p.tsb : 0)) },
+                    { name: "Fraîcheur −", color: NEG, values: win.map((p) => (p.tsb < 0 ? p.tsb : 0)) },
                 ],
                 yFormat: (v) => F.signed(v), height: 110, tickCount: 2,
             });
@@ -504,7 +510,7 @@
         const c = card(ctx.grain === "week" ? `Volume hebdomadaire · ${s.label}` : `Volume quotidien · ${s.label}`,
             `${isKm ? "Kilomètres" : "Heures"} par ${ctx.grain === "week" ? "semaine" : "jour"}${roll ? " · moyenne mobile 4 sem." : ""}`, { span: opts.span || 8 });
         grid.append(c.root);
-        const legend = [{ name: s.label, color: "#c9ccd2" }, { name: "Dernière semaine", color: accent() }];
+        const legend = [{ name: s.label, color: "rgba(255,255,255,0.75)" }, { name: "Dernière semaine", color: accent() }];
         if (roll) legend.push({ name: "Moyenne mobile 4 sem.", color: accent(), line: true });
         if (ctx.grain === "week") legend.push({ name: s.targetLabel, color: NEUTRAL_LINE, line: true, dashed: true });
         c.setLegend(legend);
@@ -587,9 +593,9 @@
             const c = card("Allure vs fréquence cardiaque", "Chaque point = une sortie · en bas à droite = rapide et économique", { span: 6 });
             grid.append(c.root);
             const groups = [
-                { name: "Endurance", color: "#3987e5", types: ["easy", "long"] },
-                { name: "Qualité (fractionné, tempo)", color: "#d95926", types: ["intervals", "tempo"] },
-                { name: "Compétition", color: "#199e70", types: ["race"] },
+                { name: "Endurance", color: accent(), types: ["easy", "long"] },
+                { name: "Qualité (fractionné, tempo)", color: NEG, types: ["intervals", "tempo"] },
+                { name: "Compétition", color: "rgba(255,255,255,0.85)", types: ["race"] },
             ];
             const series = groups.map((g) => ({
                 name: g.name, color: g.color,
@@ -669,10 +675,10 @@
             const months = [];
             for (let d = new Date(ctx.from.getFullYear(), ctx.from.getMonth(), 1); d <= ctx.end; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) months.push(d);
             const byM = (res) => months.map((m) => matches.filter((a) => a.result === res && a.date.getMonth() === m.getMonth() && a.date.getFullYear() === m.getFullYear()).length);
-            c.setLegend([{ name: "Victoires", color: "#3987e5" }, { name: "Défaites", color: "#e66767" }]);
+            c.setLegend([{ name: "Victoires", color: accent() }, { name: "Défaites", color: NEG }]);
             c.setTable(V.bandChart(c.body, {
                 labels: months.map((m) => MONTHS[m.getMonth()]), tipLabels: months.map((m) => `${MONTHS[m.getMonth()]} ${m.getFullYear()}`), stacked: false,
-                bars: [{ name: "Victoires", color: "#3987e5", values: byM("W") }, { name: "Défaites", color: "#e66767", values: byM("L") }],
+                bars: [{ name: "Victoires", color: accent(), values: byM("W") }, { name: "Défaites", color: NEG, values: byM("L") }],
                 yFormat: (v) => F.fr(v), height: 230,
             }));
         }
@@ -818,10 +824,10 @@
             const months = [];
             for (let d = new Date(ctx.from.getFullYear(), ctx.from.getMonth(), 1); d <= ctx.end; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) months.push(d);
             const by = (f) => months.map((m) => M.sum(cur.filter((a) => a.date.getMonth() === m.getMonth() && a.date.getFullYear() === m.getFullYear()), f));
-            c.setLegend([{ name: "Blocs réussis", color: M.SPORT.RockClimbing.color }, { name: "Essais ratés", color: "#4a4a55" }]);
+            c.setLegend([{ name: "Blocs réussis", color: M.SPORT.RockClimbing.color }, { name: "Essais ratés", color: "rgba(255,255,255,0.16)" }]);
             c.setTable(V.bandChart(c.body, {
                 labels: months.map((m) => MONTHS[m.getMonth()]),
-                bars: [{ name: "Blocs réussis", color: M.SPORT.RockClimbing.color, values: by((a) => a.problems_sent) }, { name: "Essais ratés", color: "#4a4a55", values: by((a) => a.attempts - a.problems_sent) }],
+                bars: [{ name: "Blocs réussis", color: M.SPORT.RockClimbing.color, values: by((a) => a.problems_sent) }, { name: "Essais ratés", color: "rgba(255,255,255,0.16)", values: by((a) => a.attempts - a.problems_sent) }],
                 yFormat: (v) => F.fr(v), height: 250,
             }));
         }
@@ -855,30 +861,47 @@
     }
 
     // =====================================================================
-    // Barre de filtres, export, provenance
+    // Barre d'outils : sport + période
     // =====================================================================
+    const S = window.AltarunShell;
+    const B = () => window.AltarunBackdrop;
+    const svgIcon = (d, cls) => {
+        const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true");
+        if (cls) s.setAttribute("class", cls);
+        s.innerHTML = d;
+        return s;
+    };
+    const ICON = {
+        chevron: '<path d="M7 10l5 5 5-5"/>',
+        arrow: '<path d="M8 16L16 8M9.5 8H16v6.5"/>',
+        dots: '<circle cx="12" cy="5.5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="18.5" r="1.3"/>',
+        check: '<path d="M5 12.5l4.2 4.2L19 7"/>',
+        download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+    };
+
     function renderToolbar(host) {
-        const sports = [{ key: "all", label: "Tous les sports" }, ...M.SPORTS];
-        const sportGroup = h("div", { class: "dash-seg", role: "tablist", "aria-label": "Sport" }, sports.map((s) => h("button", {
-            type: "button", role: "tab", class: "dash-seg-btn", "aria-selected": String(state.sport === s.key),
+        const sports = [{ key: "all", label: "Tous" }, ...M.SPORTS];
+        const seg = h("div", { class: "seg", role: "tablist", "aria-label": "Sport" }, sports.map((s) => h("button", {
+            type: "button", role: "tab", class: "seg-btn", "aria-selected": String(state.sport === s.key),
             onclick: () => { state.sport = s.key; update(); },
-        }, s.color ? h("span", { class: "dash-sport-dot", style: `--c:${s.color}` }) : null, s.label)));
-        const periodGroup = h("div", { class: "dash-seg", role: "tablist", "aria-label": "Période" }, PERIODS.map((p) => h("button", {
-            type: "button", role: "tab", class: "dash-seg-btn", "aria-selected": String(state.weeks === p.weeks),
-            onclick: () => { state.weeks = p.weeks; update(); },
-        }, p.label)));
-        host.replaceChildren(sportGroup, periodGroup);
+        }, s.color ? h("span", { class: "dot", style: `--c:${s.color}` }) : null, s.label)));
+        const per = PERIODS.find((p) => p.weeks === state.weeks);
+        const perBtn = h("button", {
+            type: "button", class: "select-btn", "aria-haspopup": "true", "aria-expanded": "false", "aria-label": `Période : ${per.long}`,
+            onclick: (e) => periodMenu(e.currentTarget),
+        }, per.label, svgIcon(ICON.chevron, "chev"));
+        host.replaceChildren(seg, perBtn);
     }
 
-    function renderMeta(host, ctx) {
-        const m = DATA.meta;
-        const d = (x, y) => x.toLocaleDateString("fr-FR", y ? { day: "numeric", month: "short", year: "numeric" } : { day: "numeric", month: "short" });
-        host.replaceChildren(
-            h("span", {}, `${d(ctx.from)} → ${d(ctx.end, true)}`),
-            h("span", { class: "dash-sep" }, "·"),
-            h("span", {}, `${ctx.cur.length} activités`),
-            h("span", { class: "dash-sep" }, "·"),
-            h("span", { class: "dash-muted" }, `${m.table || "fct_activities"} · ${F.fr(m.row_count)} lignes`));
+    function periodMenu(anchor) {
+        S.popover(anchor, [
+            h("div", { class: "popover-title" }, "Période"),
+            ...PERIODS.map((p) => h("button", {
+                type: "button", class: "menu-item", role: "menuitemradio", "aria-checked": String(p.weeks === state.weeks),
+                onclick: () => { S.closePopover(); state.weeks = p.weeks; update(); },
+            }, h("span", { class: "menu-text" }, h("b", {}, p.long)), p.weeks === state.weeks ? h("span", { class: "menu-check" }, "✓") : null)),
+        ], { cls: "menu", role: "menu" });
     }
 
     function exportCsv() {
@@ -893,61 +916,44 @@
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    // ------------------------------------------------------------- cycle de rendu
+    // ------------------------------------------------------------- URL partageable
     function syncUrl() {
-        // Filtres reflétés dans l'URL => vue partageable. Ignoré si l'environnement l'interdit.
         try {
             const p = new URLSearchParams(location.search);
             p.set("sport", state.sport); p.set("periode", String(state.weeks));
             if (state.sheet) p.set("panneau", state.sheet); else p.delete("panneau");
-            p.delete("vue");
+            ["vue", "theme"].forEach((k) => p.delete(k));
             history.replaceState(null, "", `${location.pathname}?${p.toString()}`);
         } catch (e) { /* iframe sandboxée, file:// … */ }
     }
 
-    // ------------------------------------------------------------- panneaux latéraux
-    const ICONS = {
-        grid: '<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>',
-        pulse: '<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>',
-        pie: '<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/>',
-        trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7"/>',
-        heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
-        wave: '<path d="M3 9c3 0 3-2 6-2s3 2 6 2 3-2 6-2M3 16c3 0 3-2 6-2s3 2 6 2 3-2 6-2"/>',
-        layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
-        list: '<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>',
-        studio: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/><circle cx="19" cy="6" r="2.5"/>',
-        download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
-    };
-    const icon = (name) => {
-        const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-        s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true");
-        s.innerHTML = ICONS[name];
-        return s;
-    };
-    const KPI_SHEET = { key: "kpi", label: "KPI", icon: "grid", title: "Tous les indicateurs", tiles: true };
-    const cardio = (extra = []) => ({ key: "cardio", label: "Cardio", icon: "heart", title: "Intensité cardiaque", cards: ["Intensité cardiaque", ...extra] });
+    // =====================================================================
+    // Panneaux détaillés (feuilles coulissantes)
+    // =====================================================================
+    const KPI_SHEET = { key: "kpi", label: "Indicateurs", title: "Tous les indicateurs", tiles: true };
+    const cardio = (extra = []) => ({ key: "cardio", label: "Cardio", title: "Intensité cardiaque", cards: ["Intensité cardiaque", ...extra] });
     const SHEETS = {
         all: [
             KPI_SHEET,
-            { key: "forme", label: "Forme", icon: "pulse", title: "Forme & charge", cards: ["Forme, fatigue & fraîcheur", "Calendrier de charge"] },
-            { key: "sports", label: "Sports", icon: "pie", title: "Répartition & intensité", cards: ["Répartition du temps", "Intensité par sport", "Routine hebdomadaire", "Corrélations entre sports"] },
+            { key: "forme", label: "Forme", title: "Forme & charge", cards: ["Forme, fatigue & fraîcheur", "Calendrier de charge"] },
+            { key: "sports", label: "Sports", title: "Répartition & intensité", cards: ["Volume hebdomadaire par sport", "Répartition du temps", "Intensité par sport", "Routine hebdomadaire", "Corrélations entre sports"] },
         ],
         Run: [
             KPI_SHEET,
-            { key: "perf", label: "Perf", icon: "trophy", title: "Performance", cards: ["Prédictions de course", "Records & compétitions", "Structure de l'entraînement"] },
+            { key: "perf", label: "Performance", title: "Performance", cards: ["Prédictions de course", "Records & compétitions", "Structure de l'entraînement"] },
             { ...cardio(["Allure vs fréquence cardiaque", "Progression de l'efficacité aérobie"]), title: "Allure & cardio" },
         ],
-        Tennis: [KPI_SHEET, { key: "matchs", label: "Matchs", icon: "trophy", title: "Matchs", cards: ["Résultats par mois", "Dynamique de victoire", "Derniers matchs"] }, cardio()],
-        Golf: [KPI_SHEET, { key: "score", label: "Score", icon: "trophy", title: "Score & index", cards: ["Évolution du score", "Golf & récupération"] }, cardio()],
-        Swim: [KPI_SHEET, { key: "technique", label: "Nage", icon: "wave", title: "Technique de nage", cards: ["Allure / 100 m", "Efficacité de nage (SWOLF)"] }, cardio()],
-        RockClimbing: [KPI_SHEET, { key: "niveau", label: "Niveau", icon: "trophy", title: "Progression", cards: ["Progression de niveau", "Volume de blocs"] }, cardio()],
+        Tennis: [KPI_SHEET, { key: "matchs", label: "Matchs", title: "Matchs", cards: ["Résultats par mois", "Dynamique de victoire", "Derniers matchs"] }, cardio()],
+        Golf: [KPI_SHEET, { key: "score", label: "Score", title: "Score & index", cards: ["Évolution du score", "Golf & récupération"] }, cardio()],
+        Swim: [KPI_SHEET, { key: "technique", label: "Technique", title: "Technique de nage", cards: ["Allure / 100 m", "Efficacité de nage (SWOLF)"] }, cardio()],
+        RockClimbing: [KPI_SHEET, { key: "niveau", label: "Niveau", title: "Progression", cards: ["Progression de niveau", "Volume de blocs"] }, cardio()],
     };
     const ACT_TITLES = ["Dernières activités", "Dernières sorties", "Dernières séances", "Derniers parcours"];
     const sheetsFor = (sport) => [
         ...SHEETS[sport],
-        { key: "analyses", label: "Analyses", icon: "layers", title: "Analyses croisées", special: "analyses" },
-        { key: "activites", label: "Activités", icon: "list", title: "Activités récentes", cards: ACT_TITLES },
-        { key: "studio", label: "Studio", icon: "studio", title: "Studio KPI", special: "studio", wide: true },
+        { key: "analyses", label: "Analyses", title: "Analyses croisées", special: "analyses" },
+        { key: "activites", label: "Activités", title: "Activités récentes", cards: ACT_TITLES, csv: true },
+        { key: "studio", label: "Studio KPI", title: "Studio KPI", special: "studio", wide: true },
     ];
     const HOME_TILES = { all: [0, 2, 3, 4], Run: [0, 1, 2, 4] };
     const RENDERERS = { all: renderAll, Run: renderRun, Tennis: renderTennis, Golf: renderGolf, Swim: renderSwim, RockClimbing: renderClimb };
@@ -966,10 +972,11 @@
         sheetEl = h("aside", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-labelledby": "sheet-title", "aria-hidden": "true" },
             h("header", { class: "sheet-head" },
                 h("div", {}, h("h2", { id: "sheet-title" }), h("p", { class: "sheet-sub" })),
-                h("button", { type: "button", class: "sheet-close", "aria-label": "Fermer le panneau", onclick: () => closeSheet() }, "×")),
+                h("div", { class: "sheet-actions" }),
+                h("button", { type: "button", class: "round-btn sheet-close", "aria-label": "Fermer le panneau", onclick: () => closeSheet() }, "×")),
             h("div", { class: "sheet-body" }));
         document.getElementById("dash-sheet-host").replaceChildren(scrimEl, sheetEl);
-        document.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.sheet) closeSheet(); });
+        document.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.sheet && !S.isOpen()) closeSheet(); });
     }
     function openSheet(key, opener) {
         if (opener) lastOpener = opener;
@@ -983,18 +990,6 @@
         if (lastOpener && document.body.contains(lastOpener)) lastOpener.focus({ preventScroll: true });
     }
 
-    function renderRail(host) {
-        const defs = sheetsFor(state.sport);
-        const btn = (d) => h("button", {
-            type: "button", class: "rail-btn", "aria-pressed": String(state.sheet === d.key), title: d.title, "data-key": d.key,
-            onclick: (e) => (state.sheet === d.key ? closeSheet() : openSheet(d.key, e.currentTarget)),
-        }, icon(d.icon), h("span", {}, d.label));
-        host.replaceChildren(
-            h("div", { class: "rail-group" }, defs.filter((d) => d.key !== "studio").map(btn)),
-            h("div", { class: "rail-group" }, btn(defs.find((d) => d.key === "studio")),
-                h("button", { type: "button", class: "rail-btn", title: "Exporter les activités de la période (CSV)", onclick: exportCsv }, icon("download"), h("span", {}, "CSV"))));
-    }
-
     function renderSheet(ctx) {
         const def = state.sheet && sheetsFor(state.sport).find((d) => d.key === state.sheet);
         if (state.sheet && !def) state.sheet = null;
@@ -1005,12 +1000,16 @@
         scrimEl.classList.toggle("open", open);
         document.body.classList.toggle("sheet-open", open);
         const body = sheetEl.querySelector(".sheet-body");
-        if (!open) { body.replaceChildren(); renderedSheet = null; return; }
+        const actions = sheetEl.querySelector(".sheet-actions");
+        if (!open) { body.replaceChildren(); actions.replaceChildren(); renderedSheet = null; return; }
         const keepScroll = renderedSheet === def.key ? body.scrollTop : 0;
         renderedSheet = def.key;
         sheetEl.querySelector("#sheet-title").textContent = def.title;
         const sportLabel = state.sport === "all" ? "Tous les sports" : M.SPORT[state.sport].label;
-        sheetEl.querySelector(".sheet-sub").textContent = `${sportLabel} · ${PERIODS.find((p) => p.weeks === state.weeks).label} · ${ctx.cur.length} activités`;
+        const m = DATA.meta;
+        sheetEl.querySelector(".sheet-sub").textContent =
+            `${sportLabel} · ${PERIODS.find((p) => p.weeks === state.weeks).long} · ${ctx.cur.length} activités · ${m.table || "fct_activities"}, ${F.fr(m.row_count)} lignes`;
+        actions.replaceChildren(...(def.csv ? [h("button", { type: "button", class: "ghost-btn", onclick: exportCsv }, svgIcon(ICON.download), "Exporter CSV")] : []));
         body.replaceChildren();
         if (def.special === "studio") {
             window.AltarunStudio.mount(body, {
@@ -1054,87 +1053,322 @@
         body.append(grid);
     }
 
-    /** En-tête « héros » : salut, pilules de contexte et tracé de la dernière sortie longue. */
-    function renderHero(ctx) {
-        const host = document.getElementById("hero-pills");
-        if (!host) return;
+    // =====================================================================
+    // Écran d'accueil (une page, format tablette)
+    // =====================================================================
+    const $ = (id) => document.getElementById(id);
+    const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+    const dayLabel = (d) => cap(d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" }));
+    const goalShort = (km) => (Math.abs(km - 21.1) < 0.3 ? "semi" : Math.abs(km - 42.2) < 0.4 ? "marathon" : `${F.fr(km, 0)} km`);
+    const roundBtn = (icon, label, onclick, extra = {}) => h("button", { type: "button", class: "round-btn", "aria-label": label, title: label, onclick, ...extra }, svgIcon(icon));
+
+    function panel(cls, title, sub, ...actions) {
+        return h("section", { class: `panel ${cls}` },
+            h("header", { class: "panel-head" },
+                h("div", { class: "panel-titles" }, h("h2", {}, title), sub ? h("p", {}, sub) : null),
+                actions.length ? h("div", { class: "panel-actions" }, actions) : null));
+    }
+
+    function todayCtx() {
+        const pm = M.pmc(M.dailyLoad(DATA.acts, DATA.first, DATA.last));
+        const now = pm[pm.length - 1];
         const prof = P.get();
-        const raceDate = P.raceDate(prof);
         const today = M.addDays(DATA.last, 1);
-        const days = Math.round((raceDate - today) / M.DAY);
+        const days = Math.round((P.raceDate(prof) - today) / M.DAY);
+        const goalPace = prof.race.targetSec / prof.race.distanceKm;
         const sync = DATA.meta.generated_at ? new Date(DATA.meta.generated_at) : null;
-        const goalsBtn = h("button", { type: "button", class: "pill", onclick: (e) => P.openEditor({ focus: "targets", returnFocus: e.currentTarget }) }, "Mes objectifs");
-        host.replaceChildren(
-            h("span", { class: "pill" }, h("span", { class: "dot" }), h("b", {}, prof.race.name), days >= 0 ? `J-${days}` : "passé"),
-            sync ? h("span", { class: "pill" }, "Synchronisé", h("b", {}, sync.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + " · " + sync.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }))) : null,
-            goalsBtn);
-        // Tracé : dernière sortie longue
-        const B = window.AltarunBackdrop;
-        if (B) {
-            const long = DATA.acts.filter((a) => a.sport_type === "Run" && a.workout_type === "long").slice(-1)[0];
-            if (long) {
-                B.setRoute({
-                    name: long.name, distance: `${F.fr(long.distance_km, 1)} km`,
-                    pace10: `${F.pace(long.avg_pace_s_per_km - 6)}/km`, climb: `${F.fr(long.elevation_gain_m)} m D+`,
-                });
-            }
+        return { now, prof, today, days, goalPace, sync, short: goalShort(prof.race.distanceKm) };
+    }
+
+    function renderGreeting(t) {
+        const sub = $("greet-sub");
+        if (!sub) return;
+        const st = M.tsbStatus(t.now.tsb);
+        const syncTxt = t.sync ? ` · synchronisé avec Strava à ${t.sync.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}` : "";
+        sub.textContent = `${t.prof.race.name} dans ${t.days} jours · forme ${st.label.toLowerCase()}${syncTxt}`;
+    }
+
+    // ------------------------------------------------------------- colonne de droite
+    function renderRight(ctx, t) {
+        const host = $("home-right");
+        host.replaceChildren();
+        const per = PERIODS.find((p) => p.weeks === state.weeks);
+        const ov = panel("ov", "Vue d'ensemble", `${per.long} · ${ctx.cur.length} activités`,
+            roundBtn(ICON.arrow, "Tous les indicateurs", (e) => openSheet("kpi", e.currentTarget)));
+        const body = h("div", { class: "ov-body" });
+        ov.append(body);
+        host.append(ov, nextCard(t), messagesCard(ctx, t));
+        const keep = HOME_TILES[state.sport] || [0, 1, 2, 3];
+        renderInto(body, { home: true, cardOk: () => false, tileOk: (i) => keep.includes(i) }, ctx);
+    }
+
+    /** Prochaine séance du plan (cohérente avec le Coach IA). */
+    function nextCard(t) {
+        const P_ = {
+            Run: { in: 1, title: "Fractionné 4 × 1 000 m", detail: `Allure ${t.short} · ${F.pace(t.goalPace - 2)} à ${F.pace(t.goalPace + 2)}/km · récup 2 min`, steps: 4, unit: "Répétitions" },
+            Tennis: { in: 2, title: "Match de championnat", detail: "Simple · 2 sets gagnants · échauffement 20 min", steps: 3, unit: "Sets" },
+            Swim: { in: 4, title: "Pyramide 100-400 m", detail: "2 200 m · 1'55\" / 100 m sur les 400", steps: 7, unit: "Séries" },
+            Golf: { in: 3, title: "Parcours 18 trous", detail: "Départ 9 h 20 · objectif sous 110 coups", steps: 2, unit: "Neuf trous" },
+            RockClimbing: { in: 4, title: "Séance de bloc", detail: "Projet 6c · secteur dévers · 1 h", steps: 5, unit: "Blocs" },
+        };
+        const p = P_[state.sport] || P_.Run;
+        const when = M.addDays(t.today, p.in);
+        const coachUrl = S.app().dataset.coachUrl;
+        return h("section", { class: "panel next" },
+            h("div", { class: "next-top" },
+                h("div", { class: "next-titles" },
+                    h("p", { class: "kicker" }, `Séance prévue · ${p.in === 1 ? "demain" : dayLabel(when)}`),
+                    h("h2", {}, h("a", { href: coachUrl }, p.title))),
+                h("div", { class: "next-lead" },
+                    h("span", { class: "avatar sm ai", "aria-hidden": "true" }, "IA"),
+                    h("span", { class: "lead-text" }, h("small", {}, "Proposée par"), h("b", {}, "Coach IA"))),
+                h("a", { class: "round-btn", href: coachUrl, "aria-label": "Ouvrir dans le Coach IA", title: "Ouvrir dans le Coach IA" }, svgIcon(ICON.dots))),
+            h("p", { class: "next-detail" }, p.detail),
+            h("div", { class: "next-progress" }, h("span", {}, `${p.unit} 0/${p.steps}`), h("span", {}, dayLabel(when))),
+            h("div", { class: "next-steps", style: `--n:${p.steps}` }, Array.from({ length: p.steps }, () => h("i", {}))));
+    }
+
+    function messagesCard(ctx, t) {
+        const coachUrl = S.app().dataset.coachUrl;
+        const ac = M.acwrStatus(t.now.acwr);
+        const last = DATA.acts[DATA.acts.length - 1];
+        const week = DATA.acts.filter((a) => a.date >= M.mondayOf(DATA.last)).length;
+        const time = t.sync ? t.sync.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "";
+        const msgs = [
+            { av: "IA", cls: "ai", who: "Coach IA", when: "06:12", text: `Forme ${M.tsbStatus(t.now.tsb).label.toLowerCase()} (TSB ${F.signed(t.now.tsb)}) et ratio ${F.fr(t.now.acwr, 2)}, ${ac.label.toLowerCase()} : feu vert pour la séance de demain.` },
+            { av: "S", cls: "strava", who: "Strava", when: time, text: `${week} activités synchronisées cette semaine · dernière : ${last.name.toLowerCase()}.` },
+            { av: "UR", cls: "club", who: "UTT Running", when: "hier", text: "Sortie longue collective samedi, 8 h 30 au lac. 14 participants inscrits." },
+        ];
+        return h("section", { class: "panel msgs" },
+            h("header", { class: "panel-head" }, h("div", { class: "panel-titles" }, h("h2", {}, "Messages récents")), h("a", { class: "link", href: coachUrl }, "Tout voir")),
+            h("div", { class: "msg-list" }, msgs.map((m) => h("div", { class: "msg" },
+                h("span", { class: `avatar sm ${m.cls}`, "aria-hidden": "true" }, m.av),
+                h("div", { class: "msg-text" }, h("div", { class: "msg-head" }, h("b", {}, m.who), h("time", {}, m.when)), h("p", {}, m.text))))));
+    }
+
+    // ------------------------------------------------------------- bas de l'écran
+    function renderBottom(ctx) {
+        const host = $("home-bottom");
+        host.replaceChildren(ringCard(ctx), volumeCard(ctx));
+        const rb = host.querySelector(".ring-body");
+        V.rings(rb, { ...rb._rings, size: Math.max(116, Math.min(178, rb.clientHeight, rb.clientWidth * 0.52)) });
+        // Le graphique prend la hauteur réelle de sa carte (une seule page, rien ne défile)
+        const vb = host.querySelector(".vol-body");
+        const out = V.bandChart(vb, { ...vb._opts, height: Math.max(110, vb.clientHeight) });
+        void out;
+    }
+
+    function ringCard(ctx) {
+        const isAll = state.sport === "all";
+        const c = panel("ring", isAll ? "Répartition" : "Intensité", isAll ? "Temps par sport" : "Temps par zone cardiaque");
+        const body = h("div", { class: "ring-body" });
+        c.append(body);
+        const weeks = ctx.weeks;
+        if (isAll) {
+            const items = M.SPORTS.map((s) => ({ label: s.label, value: M.sum(ctx.cur.filter((a) => a.sport_type === s.key), (a) => a.hours), color: s.color, note: "" }))
+                .filter((x) => x.value > 0).sort((a, b) => b.value - a.value);
+            const total = M.sum(items, (x) => x.value);
+            const top = items.slice(0, 3);
+            const rest = items.slice(3);
+            const legend = rest.length ? [...top, { label: "Autres sports", value: M.sum(rest, (x) => x.value), color: "rgba(255,255,255,0.3)" }] : top;
+            body._rings = { items: top, legendItems: legend, total, centerValue: `${F.fr(total / weeks, 1)} h`, centerLabel: "par sem.", max: 3 };
+        } else {
+            const z = [0, 1, 2, 3, 4].map((i) => M.sum(ctx.cur, (a) => a.hr_zones_min[i]));
+            const items = [
+                { label: "Endurance", value: z[0] + z[1], color: accent(), note: "Z1-Z2" },
+                { label: "Tempo", value: z[2], color: "rgba(255,255,255,0.86)", note: "Z3" },
+                { label: "Seuil et plus", value: z[3] + z[4], color: "rgba(255,255,255,0.38)", note: "Z4-Z5" },
+            ];
+            const s = M.SPORT[state.sport];
+            const vol = s.unit === "km" ? `${F.fr(M.sum(ctx.cur, (a) => a.distance_km || 0) / weeks, 0)} km` : `${F.fr(M.sum(ctx.cur, (a) => a.hours) / weeks, 1)} h`;
+            body._rings = { items, centerValue: vol, centerLabel: "par sem.", max: 3 };
         }
-        void ctx;
+        return c;
     }
 
-    function applyAccent() {
-        document.documentElement.style.setProperty("--accent", accent());
-        if (window.AltarunBackdrop) window.AltarunBackdrop.setAccent(accent(), true);
+    function volumeCard(ctx) {
+        const isAll = state.sport === "all";
+        const s = isAll ? null : M.SPORT[state.sport];
+        const isKm = s && s.unit === "km";
+        const f = isKm ? (a) => a.distance_km || 0 : (a) => a.hours;
+        const vals = bucketSeries(ctx.cur, ctx.bks, ctx.grain, f);
+        const unit = isKm ? " km" : " h";
+        const per = ctx.grain === "week" ? "semaine" : "jour";
+        const target = sheetsFor(state.sport)[1];
+        const c = panel("vol", ctx.grain === "week" ? "Volume hebdomadaire" : "Volume quotidien", `${isKm ? "Kilomètres" : "Heures"} par ${per}${s && ctx.grain === "week" ? ` · ${s.targetLabel.toLowerCase()}` : ""}`,
+            h("button", { type: "button", class: "chip-btn", onclick: (e) => periodMenu(e.currentTarget), "aria-haspopup": "true", "aria-expanded": "false" },
+                PERIODS.find((p) => p.weeks === state.weeks).label, svgIcon(ICON.chevron, "chev")),
+            roundBtn(ICON.arrow, target.title, (e) => openSheet(target.key, e.currentTarget)));
+        const body = h("div", { class: "vol-body" });
+        body._opts = {
+            labels: bucketLabels(ctx.bks, ctx.grain), tipLabels: bucketTips(ctx.bks, ctx.grain),
+            bars: [{ name: isAll ? "Volume" : s.label, color: "#ffffff", values: vals }],
+            capsule: true, highlight: vals.length - 1, accent: accent(),
+            refs: s && ctx.grain === "week" ? [{ value: s.target, label: s.targetLabel }] : [],
+            yFormat: (v) => F.fr(v, isKm || v % 1 === 0 ? 0 : 1) + unit, tickCount: 4,
+        };
+        c.append(body);
+        return c;
     }
 
+    // ------------------------------------------------------------- carte + détail
+    const VENUES = {
+        Tennis: { name: "Tennis club", sub: "Court 3", others: [{ label: "Court central", sub: "Terre battue" }, { label: "Club house" }] },
+        Golf: { name: "Trou 7", sub: "Green", others: [{ label: "Bunker 3", sub: "Ratissé" }, { label: "Départ 8" }, { label: "Practice" }] },
+        Swim: { name: "Piscine", sub: "Bassin 50 m", others: [{ label: "Ligne 4", sub: "Nage libre" }] },
+        RockClimbing: { name: "Salle de bloc", sub: "Secteur dévers", others: [{ label: "Pan d'entraînement" }] },
+    };
+
+    function featured(ctx) {
+        const pool = state.sport === "all" || state.sport === "Run" ? ctx.all.filter((a) => a.sport_type === "Run") : ctx.all.filter((a) => a.sport_type === state.sport);
+        const upto = pool.filter((a) => a.date <= M.addDays(ctx.end, 1));
+        if (state.sport === "all" || state.sport === "Run") return upto.filter((a) => a.workout_type === "long").slice(-1)[0] || upto.slice(-1)[0];
+        return upto.slice(-1)[0];
+    }
+
+    function renderMapZone(ctx) {
+        const host = $("home-map");
+        host.replaceChildren();
+        const area = h("div", { class: "map-area" });
+        const a = featured(ctx);
+        const card = a ? detailCard(ctx, a) : null;
+        const pills = h("nav", { class: "sheet-pills", "aria-label": "Analyses détaillées" }, sheetsFor(state.sport).map((d) => h("button", {
+            type: "button", class: `sheet-pill${d.key === "studio" ? " studio" : ""}`, "aria-pressed": String(state.sheet === d.key), "data-key": d.key,
+            onclick: (e) => (state.sheet === d.key ? closeSheet() : openSheet(d.key, e.currentTarget)),
+        }, d.key === "studio" ? h("span", { class: "plus", "aria-hidden": "true" }, "+") : null, d.label)));
+        host.append(area, card, pills);
+        const bd = B();
+        if (!bd) return;
+        if (a && a.sport_type === "Run") {
+            bd.setScene({ route: { name: RUN_TYPES[a.workout_type] || "Sortie", distance: `${F.fr(a.distance_km, 1)} km`, pace10: `${F.pace(a.avg_pace_s_per_km - 6)}/km`, climb: `${F.fr(a.elevation_gain_m)} m D+` } });
+        } else {
+            bd.setScene({ venue: VENUES[state.sport] || null });
+        }
+        const thumb = card && card.querySelector(".map-card-thumb");
+        if (thumb) {
+            const cv = bd.thumbnail(thumb.clientWidth || 240, thumb.clientHeight || 112);
+            if (cv) thumb.prepend(cv);
+        }
+    }
+
+    function detailCard(ctx, a) {
+        const sport = M.SPORT[a.sport_type];
+        const when = dayLabel(a.date);
+        let kind = sport.label, big = "", unit = "", delta = null, meta = "", stats = [], action;
+        const sameKind = ctx.all.filter((x) => x.sport_type === a.sport_type && x.workout_type === a.workout_type && x.date >= ctx.from && x !== a);
+        if (a.sport_type === "Run") {
+            kind = RUN_TYPES[a.workout_type] || "Course";
+            big = F.pace(a.avg_pace_s_per_km); unit = "/km";
+            const ref = sameKind.length ? M.mean(sameKind, (x) => x.avg_pace_s_per_km) : null;
+            if (ref) { const d = a.avg_pace_s_per_km - ref; delta = { good: d <= 0, text: `${d <= 0 ? "↓" : "↑"} ${F.fr(Math.abs(d), 0)} s vs moy.` }; }
+            meta = `${F.fr(a.distance_km, 1)} km · ${F.duration(a.moving_time_min)} · ${F.fr(a.elevation_gain_m)} m D+`;
+            stats = [["FC", `${a.avg_hr}`], ["EF", F.fr(M.efficiency(a), 2)], ["TRIMP", F.fr(a.load)]];
+            action = h("a", { class: "action-pill", href: S.app().dataset.coachUrl }, svgIcon(ICON.check), "Analysée par le coach");
+        } else {
+            if (a.sport_type === "Tennis") { big = a.score ? (a.result === "W" ? "Victoire" : "Défaite") : "Entraînement"; unit = a.score || ""; kind = a.score ? "Match" : "Tennis"; }
+            else if (a.sport_type === "Golf") { big = String(a.strokes); unit = "coups"; delta = { good: false, text: `+${a.strokes - a.par} · par ${a.par}` }; kind = "Parcours"; }
+            else if (a.sport_type === "Swim") { big = F.pace((a.moving_time_min * 60) / ((a.distance_km || 1) * 10)); unit = "/100 m"; kind = "Natation"; }
+            else if (a.sport_type === "RockClimbing") { big = String(a.max_grade || "-"); unit = "max"; delta = { good: true, text: `${a.problems_sent}/${a.attempts} blocs` }; kind = "Bloc"; }
+            meta = `${F.duration(a.moving_time_min)}${a.distance_km ? ` · ${F.fr(a.sport_type === "Swim" ? a.distance_km * 1000 : a.distance_km, a.sport_type === "Swim" ? 0 : 1)} ${a.sport_type === "Swim" ? "m" : "km"}` : ""} · ${F.fr(a.calories || 0)} kcal`;
+            stats = [["FC", `${a.avg_hr}`], ["FC max", `${a.max_hr || "-"}`], ["TRIMP", F.fr(a.load)]];
+            action = h("button", { type: "button", class: "action-pill", onclick: (e) => openSheet("activites", e.currentTarget) }, svgIcon(ICON.check), "Voir l'historique");
+        }
+        return h("article", { class: "map-card" },
+            h("div", { class: "map-card-thumb" },
+                h("span", { class: "chip chip-accent" }, h("span", { class: "dot" }), kind),
+                roundBtn(ICON.arrow, "Voir dans les activités", (e) => openSheet("activites", e.currentTarget), { class: "round-btn on-thumb" })),
+            h("div", { class: "map-card-body" },
+                h("h3", {}, `${when} · ${a.name}`),
+                h("p", { class: "muted" }, meta),
+                h("div", { class: "big" }, h("span", { class: "big-value" }, big), unit ? h("small", {}, unit) : null,
+                    delta ? h("span", { class: `delta ${delta.good ? "good" : "bad"}` }, delta.text) : null),
+                h("div", { class: "stats" }, stats.map(([k, v]) => h("span", {}, k, " ", h("b", {}, v)))),
+                action));
+    }
+
+    // ------------------------------------------------------------- recherche
+    function searchProvider(q, norm) {
+        const out = [];
+        sheetsFor(state.sport).forEach((d) => {
+            if (norm(`${d.title} ${d.label}`).includes(q)) out.push({ kind: "Panneau", label: d.title, run: () => openSheet(d.key) });
+        });
+        [{ key: "all", label: "Tous les sports" }, ...M.SPORTS].forEach((s) => {
+            if (norm(s.label).includes(q)) out.push({ kind: "Sport", label: s.label, sub: "Filtrer le tableau de bord", run: () => { state.sport = s.key; update(); } });
+        });
+        state.pins.forEach((p) => { if (norm(p.title || "").includes(q)) out.push({ kind: "Analyse", label: p.title, run: () => openSheet("analyses") }); });
+        DATA.acts.slice(-160).reverse().forEach((a) => {
+            const dl = a.date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+            if (norm(`${a.name} ${M.SPORT[a.sport_type].label} ${dl}`).includes(q)) {
+                out.push({ kind: "Séance", label: a.name, sub: `${M.SPORT[a.sport_type].label} · ${dl}`, run: () => { state.sport = a.sport_type; openSheet("activites"); } });
+            }
+        });
+        return out;
+    }
+
+    // ------------------------------------------------------------- cycle de rendu
     function update() {
         syncUrl();
         V.hideTip();
-        applyAccent();
+        S.closePopover();
         const ctx = context();
-        renderToolbar(document.getElementById("dash-toolbar"));
-        renderMeta(document.getElementById("dash-meta"), ctx);
-        // Accueil : quelques tuiles + volume, le reste vit dans les panneaux de droite
-        const body = document.getElementById("dash-body");
-        body.replaceChildren();
-        const keep = HOME_TILES[state.sport] || [0, 1, 2, 3];
-        renderInto(body, { home: true, cardOk: (t) => /^Volume (hebdomadaire|quotidien)/.test(t), tileOk: (i) => keep.includes(i) }, ctx);
-        body.append(h("div", { class: "home-map", "aria-hidden": "true" }));
-        renderHero(ctx);
-        renderRail(document.getElementById("dash-rail"));
+        const t = todayCtx();
+        renderToolbar($("dash-toolbar"));
+        renderGreeting(t);
+        renderRight(ctx, t);
+        renderBottom(ctx);
+        renderMapZone(ctx);
         renderSheet(ctx);
     }
 
     async function init() {
-        const root = document.getElementById("dashboard");
+        const root = $("dashboard");
         if (!root) return;
         const p = new URLSearchParams(location.search);
         if (p.get("sport") && (p.get("sport") === "all" || M.SPORT[p.get("sport")])) state.sport = p.get("sport");
         if (PERIODS.some((x) => String(x.weeks) === p.get("periode"))) state.weeks = Number(p.get("periode"));
         if (sheetsFor(state.sport).some((d) => d.key === p.get("panneau"))) state.sheet = p.get("panneau");
+        S.init();
+        const T = window.AltarunTheme;
         try {
             const payload = window.ALTARUN_DATA || (await (await fetch(root.dataset.source, { credentials: "same-origin" })).json());
             buildSheet();
-            const B = window.AltarunBackdrop;
-            if (B) {
-                B.init();
-                B.setArea(() => {
-                    const m = document.querySelector(".home-map");
-                    const r = m && m.getBoundingClientRect();
-                    return r && r.width > 120 && r.height > 120 ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
+            const bd = B();
+            if (bd) {
+                bd.init(S.app());
+                bd.setArea(() => {
+                    const m = document.querySelector("#home-map .map-area");
+                    if (!m) return null;
+                    const r = S.appRect(m);
+                    return r.w > 120 && r.h > 120 ? r : null;
                 });
             }
-            let rt;
-            window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(update, 200); });
+            T.apply(T.current());
             PAYLOAD = payload;
             loadData();
+            window.AltarunShellData = { notifications: notifications() };
+            S.setSearchProvider(searchProvider);
             P.onChange(() => { loadData(); update(); });
+            T.onChange(() => update());
+            S.onFrameChange(() => { if (bd) bd.refresh(); update(); });
+            let rt;
+            window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(update, 220); });
             root.classList.remove("is-loading");
             update();
         } catch (e) {
             console.error("[Altarun] Chargement du dashboard impossible", e);
-            document.getElementById("dash-body").replaceChildren(h("div", { class: "error-message" }, "Impossible de charger les données d'activité."));
+            $("home-right").replaceChildren(h("div", { class: "error-message" }, "Impossible de charger les données d'activité."));
         }
+    }
+
+    function notifications() {
+        const t = todayCtx();
+        const time = t.sync ? t.sync.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "";
+        const app = S.app().dataset;
+        return [
+            { icon: "S", kind: "strava", title: "Synchronisation Strava", text: `${DATA.acts.length} activités à jour dans fct_activities`, time },
+            { icon: "IA", kind: "ai", title: "Coach IA", text: "Ta séance de demain est prête", time: "06:12", href: app.coachUrl },
+            { icon: "◎", title: t.prof.race.name, text: `J-${t.days} · objectif ${F.hms ? F.hms(t.prof.race.targetSec) : ""}`, time: "" },
+        ];
     }
 
     document.addEventListener("DOMContentLoaded", init);
