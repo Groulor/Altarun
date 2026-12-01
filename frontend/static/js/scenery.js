@@ -198,7 +198,7 @@
         const C = indoor ? [a.x + a.w * 0.62, a.y + a.h * k.cy] : [a.x + (EL / 2 + 2) * s + a.w * 0.02, a.y + a.h * k.cy];
         const W2 = toWorld(C[0], C[1], rot);
         const lw = Math.max(1.3, 0.06 * s);
-        const clayBase = indoor ? [214, 110, 62] : sc.clay;
+        const clayBase = sc.clay;
         const clayHi = mix(clayBase, [255, 228, 200], 0.16), clayLo = shade(clayBase, 0.86);
         const sun = indoor ? [0, 0] : [5.2, 2.4]; // ombre portée (m) : soleil bas à l'ouest-nord-ouest
         // dehors : une ombre longue ; dans la halle : quatre ombres courtes (éclairage zénithal)
@@ -266,17 +266,21 @@
         const ap = 2 * s;
         if (indoor) {
             // ---- Halle couverte : sol clair, rideaux blancs, lumière homogène
-            // parquet clair de la halle (lames chaudes), terre battue vive
-            surfaceFill(-6000, -6000, 12000, 12000, [228, 206, 172], 0.5);
-            const RW = rand(5);
-            for (let y = -40 * s; y < 40 * s; y += 0.22 * s) {
-                for (let x = -60 * s + RW() * 2 * s; x < 60 * s; x += (1.6 + RW() * 1.6) * s) {
-                    g.fillStyle = `rgba(${RW() < 0.5 ? "255,240,220" : "150,104,60"},${0.05 + RW() * 0.08})`;
-                    g.fillRect(x, y, (1.6 + RW()) * s, 0.22 * s);
+            // résine acrylique : vert tout autour, bleu dans le court, aspect satiné
+            surfaceFill(-6000, -6000, 12000, 12000, [52, 122, 92], 0.35);
+            surfaceFill(-DL / 2 * s, -DW / 2 * s, DL * s, DW * s, [44, 112, 176], 0.35);
+            const sheen = g.createLinearGradient(E.x, E.y, E.x + E.w, E.y + E.h);
+            sheen.addColorStop(0, "rgba(255,255,255,0.08)"); sheen.addColorStop(0.5, "rgba(255,255,255,0)"); sheen.addColorStop(1, "rgba(255,255,255,0.05)");
+            g.fillStyle = sheen; g.fillRect(-60 * s, -40 * s, 120 * s, 80 * s);
+            // traces de balles et de semelles derrière les lignes de fond
+            [-1, 1].forEach((side) => {
+                const bx = side * (DL / 2 + 0.8) * s;
+                for (let q = 0; q < 22; q++) {
+                    const px = bx + (R() - 0.5) * 3.4 * s, py = (R() - 0.5) * DW * 0.85 * s;
+                    g.fillStyle = R() < 0.7 ? "rgba(10,30,24,0.14)" : "rgba(220,240,120,0.16)";
+                    g.beginPath(); g.ellipse(px, py, (0.12 + R() * 0.3) * s, (0.05 + R() * 0.07) * s, R() * 3, 0, TAU); g.fill();
                 }
-                g.fillStyle = "rgba(120,80,40,0.12)"; g.fillRect(-60 * s, y, 120 * s, 0.02 * s + 0.5);
-            }
-            surfaceFill(E.x, E.y, E.w, E.h, [214, 110, 62], 1.1); clayWear();
+            });
             courtLines(); net();
             // rideaux de fond de court (toile claire, plis)
             [-1, 1].forEach((side) => {
@@ -291,7 +295,7 @@
             [E.y, E.y + E.h].forEach((y) => { g.beginPath(); g.moveTo(E.x - 2 * s, y); g.lineTo(E.x + E.w + 2 * s, y); g.stroke(); });
             g.setLineDash([]);
             mask = (m) => m.fillRect(0, 0, W, H);
-            labels = { main: "Court couvert · Terre battue", a1: "Banc des joueurs", a2: "Chaise d'arbitre" };
+            labels = { main: "Court couvert · Résine", a1: "Banc des joueurs", a2: "Chaise d'arbitre" };
         } else {
             // ---- Court extérieur : allée béton, brise-vue, ombres longues du soleil rasant
             g.fillStyle = "rgba(0,0,0,0.3)"; g.fillRect(E.x - ap + 8, E.y - ap + 10, E.w + 2 * ap, E.h + 2 * ap);
@@ -349,8 +353,10 @@
                 o.save();
                 o.beginPath(); hl.forEach(([x, y], i) => (i ? o.lineTo(x, y) : o.moveTo(x, y))); o.closePath();
                 o.strokeStyle = rgb(acc, 0.7); o.lineWidth = 1.4; o.setLineDash([6, 6]); o.stroke(); o.setLineDash([]);
-                o.beginPath(); o.moveTo(P1[0], P1[1]);
-                o.quadraticCurveTo((P1[0] + B[0]) / 2, Math.min(P1[1], B[1]) - s * 3, B[0], B[1]);
+                const traj = () => { o.beginPath(); o.moveTo(P1[0], P1[1]); o.quadraticCurveTo((P1[0] + B[0]) / 2, Math.min(P1[1], B[1]) - s * 3, B[0], B[1]); };
+                // liseré sombre : la trajectoire reste lisible sur la résine bleue
+                traj(); o.strokeStyle = "rgba(6,20,36,0.45)"; o.lineWidth = 5; o.lineCap = "round"; o.stroke();
+                traj();
                 o.shadowColor = rgb(acc, 0.5); o.shadowBlur = 8; o.strokeStyle = rgb(acc, 0.95); o.lineWidth = 2.4; o.lineCap = "round"; o.stroke();
                 o.shadowBlur = 0; o.setLineDash([3, 5]);
                 o.beginPath(); o.moveTo(B[0], B[1]); o.lineTo(P2[0], P2[1]); o.strokeStyle = rgb(acc, 0.6); o.lineWidth = 1.6; o.stroke(); o.setLineDash([]);
