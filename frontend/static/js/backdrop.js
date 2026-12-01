@@ -189,6 +189,7 @@
         m.scale(0.5, 0.5); m.fillStyle = "#000"; m.strokeStyle = "#000";
         sceneGeo.mask(m);
         drawTrees(g, W, H, m.getImageData(0, 0, mcv.width, mcv.height));
+        if (sceneGeo.post) sceneGeo.post(g);
     }
 
     /** Sprites d'arbres vus du ciel (couronne éclairée au nord-ouest, ombre portée au sud-est). */
@@ -361,12 +362,12 @@
                 if (m.strong) lastFocus = { x, y };
             });
         } else if (sceneGeo && scene.venue) {
-            const G = sceneGeo, v = scene.venue, o = v.others || [];
+            const G = sceneGeo, v = scene.venue, o = v.others || [], L = G.labels || {};
             G.highlight(g, acc);
-            if (o[0]) addPin(G.a1[0], G.a1[1], o[0]);
-            if (o[1]) addPin(G.a2[0], G.a2[1], o[1]);
+            if (o[0]) addPin(G.a1[0], G.a1[1], L.a1 ? { label: L.a1 } : o[0]);
+            if (o[1]) addPin(G.a2[0], G.a2[1], L.a2 ? { label: L.a2 } : o[1]);
             (G.extraPins || []).forEach((p) => addPin(p.x, p.y, p));
-            addPin(G.main[0], G.main[1], { label: v.name, sub: v.sub, strong: true });
+            addPin(G.main[0], G.main[1], L.main ? { label: L.main.split(" · ")[0], sub: L.main.split(" · ")[1], strong: true } : { label: v.name, sub: v.sub, strong: true });
             lastFocus = { x: G.focus[0], y: G.focus[1] };
         } else if (scene.venue) {
             const a = currentArea();

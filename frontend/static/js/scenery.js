@@ -176,115 +176,130 @@
     }
 
     // =====================================================================
-    // Tennis : un court en terre battue vu de près (joueurs, filet, balle)
+    // Tennis : court en terre battue au soleil rasant (ombres longues)
     // =====================================================================
     function tennis(g, c) {
-        const { a, sc } = c;
-        // mètres -> pixels : l'enclos (36,6 × 18,3 m) remplit la zone
+        const { a, sc, W, H } = c;
         const EL = 36.58, EW = 18.29, DL = 23.77, DW = 10.97, SW = 8.23, SL = 6.4;
-        // Gros plan : le court remplit la hauteur et passe sous la carte détail (verre)
-        const s = (a.h * 0.9) / (EW + 4.4);
-        const rot = -0.06;
-        const C = [a.x + (EL / 2 + 2.2) * s + a.w * 0.02, a.y + a.h * 0.54];
+        const R = rand(57);
+        const k = { rot: -0.05, s: (a.h * 0.84) / (EW + 4), cy: 0.54 };
+        const s = k.s, rot = k.rot;
+        const C = [a.x + (EL / 2 + 2) * s + a.w * 0.02, a.y + a.h * k.cy];
         const W2 = toWorld(C[0], C[1], rot);
         const lw = Math.max(1.3, 0.06 * s);
-        const R = rand(57);
         const clayHi = mix(sc.clay, [255, 228, 200], 0.16), clayLo = shade(sc.clay, 0.86);
+        const sun = [5.2, 2.4]; // ombre portée (m) : soleil bas à l'ouest-nord-ouest
 
-        function court(oy, surface, main) {
-            const x0 = -EL / 2 * s, y0 = oy - EW / 2 * s;
-            const clay = surface === "clay";
-            // enclos + brise-vue sombre
-            g.fillStyle = rgb(clay ? sc.clay : shade(sc.hard, 0.72)); g.fillRect(x0, y0, EL * s, EW * s);
-            g.beginPath(); g.rect(x0, y0, EL * s, EW * s); grainFill(g, clay ? 1.3 : 0.6);
-            if (clay) {
-                // passage du filet de traîne : longues bandes à peine visibles
-                for (let k = 0; k < 26; k++) { g.fillStyle = k % 2 ? rgb(clayHi, 0.05) : rgb(clayLo, 0.06); g.fillRect(x0, y0 + (k / 26) * EW * s, EL * s, (EW * s) / 26); }
-                // glissades et usure derrière les lignes de fond
-                [-1, 1].forEach((side) => {
-                    const bx = side * (DL / 2 + 1.4) * s;
-                    const eg = g.createRadialGradient(bx, oy, 2, bx, oy, DW * 0.6 * s);
-                    eg.addColorStop(0, rgb(clayHi, 0.32)); eg.addColorStop(1, rgb(clayHi, 0));
-                    g.fillStyle = eg; g.fillRect(x0, y0, EL * s, EW * s);
-                    if (main) {
-                        g.strokeStyle = rgb(clayHi, 0.35); g.lineCap = "round";
-                        for (let k = 0; k < 9; k++) {
-                            const px = bx + (R() - 0.5) * 3 * s, py = oy + (R() - 0.5) * DW * 0.9 * s, len = (0.6 + R()) * s;
-                            g.lineWidth = 0.18 * s; g.beginPath(); g.moveTo(px, py); g.quadraticCurveTo(px + len * 0.4 * side, py + len * 0.3, px + len * side * 0.2, py + len); g.stroke();
-                        }
-                    }
-                });
-            } else {
-                g.fillStyle = rgb(sc.hard); g.fillRect(-DL / 2 * s, oy - DW / 2 * s, DL * s, DW * s);
-            }
-            // lignes
-            g.strokeStyle = "rgba(255,255,255,0.9)"; g.lineWidth = lw; g.lineCap = "butt";
-            g.strokeRect(-DL / 2 * s, oy - DW / 2 * s, DL * s, DW * s);
+        const box = (x, y, w, h) => { g.beginPath(); g.rect(x, y, w, h); };
+        function surfaceFill(x, y, w, h, col, gr) { g.fillStyle = rgb(col); g.fillRect(x, y, w, h); box(x, y, w, h); grainFill(g, gr); }
+
+        function courtLines() {
+            g.strokeStyle = "rgba(255,255,255,0.92)"; g.lineWidth = lw; g.lineCap = "butt";
+            g.strokeRect(-DL / 2 * s, -DW / 2 * s, DL * s, DW * s);
             g.beginPath();
-            g.moveTo(-DL / 2 * s, oy - SW / 2 * s); g.lineTo(DL / 2 * s, oy - SW / 2 * s);
-            g.moveTo(-DL / 2 * s, oy + SW / 2 * s); g.lineTo(DL / 2 * s, oy + SW / 2 * s);
-            g.moveTo(-SL * s, oy - SW / 2 * s); g.lineTo(-SL * s, oy + SW / 2 * s);
-            g.moveTo(SL * s, oy - SW / 2 * s); g.lineTo(SL * s, oy + SW / 2 * s);
-            g.moveTo(-SL * s, oy); g.lineTo(SL * s, oy);
-            g.moveTo(-DL / 2 * s, oy); g.lineTo(-DL / 2 * s + 0.3 * s, oy);
-            g.moveTo(DL / 2 * s, oy); g.lineTo(DL / 2 * s - 0.3 * s, oy);
+            g.moveTo(-DL / 2 * s, -SW / 2 * s); g.lineTo(DL / 2 * s, -SW / 2 * s);
+            g.moveTo(-DL / 2 * s, SW / 2 * s); g.lineTo(DL / 2 * s, SW / 2 * s);
+            g.moveTo(-SL * s, -SW / 2 * s); g.lineTo(-SL * s, SW / 2 * s);
+            g.moveTo(SL * s, -SW / 2 * s); g.lineTo(SL * s, SW / 2 * s);
+            g.moveTo(-SL * s, 0); g.lineTo(SL * s, 0);
+            g.moveTo(-DL / 2 * s, 0); g.lineTo(-DL / 2 * s + 0.3 * s, 0);
+            g.moveTo(DL / 2 * s, 0); g.lineTo(DL / 2 * s - 0.3 * s, 0);
             g.stroke();
-            // filet : ombre portée, bande blanche, poteaux
-            const ny = DW / 2 + 0.92;
-            g.strokeStyle = "rgba(0,0,0,0.32)"; g.lineWidth = 0.55 * s; g.beginPath(); g.moveTo(0.45 * s, oy - ny * s + 0.5 * s); g.lineTo(0.45 * s, oy + ny * s + 0.5 * s); g.stroke();
-            g.strokeStyle = "rgba(30,32,34,0.7)"; g.lineWidth = 0.14 * s; g.beginPath(); g.moveTo(0, oy - ny * s); g.lineTo(0, oy + ny * s); g.stroke();
-            g.strokeStyle = "rgba(250,250,250,0.95)"; g.lineWidth = Math.max(1.6, 0.08 * s); g.beginPath(); g.moveTo(0, oy - ny * s); g.lineTo(0, oy + ny * s); g.stroke();
-            [-1, 1].forEach((k) => { g.fillStyle = "rgba(0,0,0,0.35)"; g.beginPath(); g.arc(0.3 * s, oy + k * ny * s + 0.35 * s, 0.22 * s, 0, TAU); g.fill(); g.fillStyle = "#2a2d30"; g.beginPath(); g.arc(0, oy + k * ny * s, 0.18 * s, 0, TAU); g.fill(); });
-            // brise-vue (bord de l'enclos)
-            g.strokeStyle = "rgba(0,0,0,0.3)"; g.lineWidth = 0.5 * s; g.strokeRect(x0 + 0.35 * s, y0 + 0.45 * s, EL * s, EW * s);
-            g.strokeStyle = "rgba(22,44,34,0.95)"; g.lineWidth = 0.28 * s; g.strokeRect(x0, y0, EL * s, EW * s);
         }
-
-        function player(x, y, shirt, facing) {
-            g.fillStyle = "rgba(0,0,0,0.3)"; g.beginPath(); g.ellipse(x + 0.35 * s, y + 0.45 * s, 0.34 * s, 0.2 * s, 0, 0, TAU); g.fill();
+        function net() {
+            const ny = DW / 2 + 0.92;
+            g.fillStyle = "rgba(0,0,0,0.3)";
+            g.beginPath(); g.moveTo(0, -ny * s); g.lineTo(0, ny * s); g.lineTo(sun[0] * 0.25 * s, ny * s + sun[1] * 0.25 * s); g.lineTo(sun[0] * 0.25 * s, -ny * s + sun[1] * 0.25 * s); g.closePath(); g.fill();
+            g.strokeStyle = "rgba(30,32,34,0.7)"; g.lineWidth = 0.14 * s; g.beginPath(); g.moveTo(0, -ny * s); g.lineTo(0, ny * s); g.stroke();
+            g.strokeStyle = "rgba(250,250,250,0.96)"; g.lineWidth = Math.max(1.6, 0.08 * s); g.beginPath(); g.moveTo(0, -ny * s); g.lineTo(0, ny * s); g.stroke();
+            [-1, 1].forEach((q) => { g.fillStyle = "#26292c"; g.beginPath(); g.arc(0, q * ny * s, 0.18 * s, 0, TAU); g.fill(); });
+        }
+        function shadowOf(x, y, len, width, vec) {
+            const ang = Math.atan2(vec[1], vec[0]), L = Math.hypot(vec[0], vec[1]) * s * len;
+            g.save(); g.translate(x, y); g.rotate(ang);
+            const sg = g.createLinearGradient(0, 0, L, 0);
+            sg.addColorStop(0, "rgba(0,0,0,0.42)"); sg.addColorStop(1, "rgba(0,0,0,0.16)");
+            g.fillStyle = sg; g.beginPath(); g.ellipse(L / 2, 0, L / 2, width * s, 0, 0, TAU); g.fill();
+            g.restore();
+        }
+        function player(x, y, shirt, facing, shadows) {
+            (shadows || [sun]).forEach((vec) => shadowOf(x, y, 1, 0.2, vec));
             g.save(); g.translate(x, y); g.rotate(facing);
-            // raquette
             g.strokeStyle = "rgba(30,30,30,0.9)"; g.lineWidth = 0.05 * s; g.beginPath(); g.moveTo(0.05 * s, 0.25 * s); g.lineTo(0.45 * s, 0.55 * s); g.stroke();
-            g.fillStyle = "rgba(240,240,240,0.9)"; g.beginPath(); g.ellipse(0.62 * s, 0.68 * s, 0.17 * s, 0.13 * s, 0.6, 0, TAU); g.fill();
+            g.fillStyle = "rgba(240,240,240,0.92)"; g.beginPath(); g.ellipse(0.62 * s, 0.68 * s, 0.17 * s, 0.13 * s, 0.6, 0, TAU); g.fill();
             g.fillStyle = rgb(shirt); g.beginPath(); g.ellipse(0, 0, 0.16 * s, 0.3 * s, 0, 0, TAU); g.fill();
             g.fillStyle = "#3a2a22"; g.beginPath(); g.arc(0.04 * s, 0, 0.12 * s, 0, TAU); g.fill();
             g.restore();
         }
+        function clayWear() {
+            for (let q = 0; q < 26; q++) { g.fillStyle = q % 2 ? rgb(clayHi, 0.05) : rgb(clayLo, 0.06); g.fillRect(-EL / 2 * s, -EW / 2 * s + (q / 26) * EW * s, EL * s, (EW * s) / 26); }
+            [-1, 1].forEach((side) => {
+                const bx = side * (DL / 2 + 1.4) * s;
+                const eg = g.createRadialGradient(bx, 0, 2, bx, 0, DW * 0.6 * s);
+                eg.addColorStop(0, rgb(clayHi, 0.32)); eg.addColorStop(1, rgb(clayHi, 0));
+                g.fillStyle = eg; g.fillRect(-EL / 2 * s, -EW / 2 * s, EL * s, EW * s);
+                g.strokeStyle = rgb(clayHi, 0.35); g.lineCap = "round";
+                for (let q = 0; q < 9; q++) {
+                    const px = bx + (R() - 0.5) * 3 * s, py = (R() - 0.5) * DW * 0.9 * s, len = (0.6 + R()) * s;
+                    g.lineWidth = 0.18 * s; g.beginPath(); g.moveTo(px, py); g.quadraticCurveTo(px + len * 0.4 * side, py + len * 0.3, px + len * side * 0.2, py + len); g.stroke();
+                }
+            });
+        }
 
         g.save(); g.translate(C[0], C[1]); g.rotate(rot);
-        // allée entre les courts, puis les courts voisins (coupés) et le court principal
-        const ap = 2.2 * s; // allée béton autour de l'enclos
-        g.fillStyle = "rgba(0,0,0,0.28)"; g.fillRect(-EL / 2 * s - ap + 6, -EW / 2 * s - ap + 8, EL * s + 2 * ap, EW * s + 2 * ap);
-        g.fillStyle = rgb(sc.concrete); g.fillRect(-EL / 2 * s - ap, -EW / 2 * s - ap, EL * s + 2 * ap, EW * s + 2 * ap);
-        g.beginPath(); g.rect(-EL / 2 * s - ap, -EW / 2 * s - ap, EL * s + 2 * ap, EW * s + 2 * ap); grainFill(g, 0.8);
-        court(0, "clay", true);
-        // bancs et chaise d'arbitre côté filet
+        let mask, labels;
+        const E = { x: -EL / 2 * s, y: -EW / 2 * s, w: EL * s, h: EW * s };
+
+        // ---- Court seul : allée béton + brise-vue
+            const ap = 2 * s;
+            g.fillStyle = "rgba(0,0,0,0.3)"; g.fillRect(E.x - ap + 8, E.y - ap + 10, E.w + 2 * ap, E.h + 2 * ap);
+            surfaceFill(E.x - ap, E.y - ap, E.w + 2 * ap, E.h + 2 * ap, sc.concrete, 0.8);
+            surfaceFill(E.x, E.y, E.w, E.h, sc.clay, 1.3); clayWear();
+            courtLines(); net();
+            g.strokeStyle = "rgba(14,40,30,0.95)"; g.lineWidth = 0.3 * s; g.strokeRect(E.x, E.y, E.w, E.h);
+            {
+                // ombres longues de la clôture (soleil rasant)
+                g.fillStyle = "rgba(0,0,0,0.22)";
+                g.beginPath(); g.moveTo(E.x, E.y); g.lineTo(E.x + E.w, E.y); g.lineTo(E.x + E.w + sun[0] * 0.5 * s, E.y + sun[1] * 0.5 * s); g.lineTo(E.x + sun[0] * 0.5 * s, E.y + sun[1] * 0.5 * s); g.closePath(); g.fill();
+                g.beginPath(); g.moveTo(E.x, E.y); g.lineTo(E.x, E.y + E.h); g.lineTo(E.x + sun[0] * 0.5 * s, E.y + E.h + sun[1] * 0.5 * s); g.lineTo(E.x + sun[0] * 0.5 * s, E.y + sun[1] * 0.5 * s); g.closePath(); g.fill();
+            }
+            mask = (m) => { m.save(); m.translate(C[0], C[1]); m.rotate(rot); m.fillRect(E.x - ap - 1.5 * s, E.y - ap - 1.5 * s, E.w + 2 * ap + 3 * s, E.h + 2 * ap + 3 * s); m.restore(); };
+            labels = { main: "Court 3 · Terre battue", a1: "Banc des joueurs", a2: "Chaise d'arbitre" };
+        // mobilier
         const benchY = (EW / 2 - 1.3) * s;
-        [-2.6, 2.6].forEach((bx) => {
-            g.fillStyle = "rgba(0,0,0,0.3)"; g.fillRect(bx * s - 0.9 * s + 0.3 * s, benchY + 0.35 * s, 1.8 * s, 0.5 * s);
-            g.fillStyle = "#eef0f2"; g.fillRect(bx * s - 0.9 * s, benchY, 1.8 * s, 0.5 * s);
-        });
-        const chair = [0, (DW / 2 + 1.9) * s * -1];
-        g.fillStyle = "rgba(0,0,0,0.32)"; g.fillRect(chair[0] - 0.4 * s + 0.6 * s, chair[1] - 0.4 * s + 0.7 * s, 0.8 * s, 0.8 * s);
+        [-2.6, 2.6].forEach((bx) => { g.fillStyle = "rgba(0,0,0,0.3)"; g.fillRect(bx * s - 0.9 * s + sun[0] * 2, benchY + sun[1] * 2, 1.8 * s, 0.5 * s); g.fillStyle = "#eef0f2"; g.fillRect(bx * s - 0.9 * s, benchY, 1.8 * s, 0.5 * s); });
+        const chair = [0, -(DW / 2 + 1.9) * s];
+        shadowOf(chair[0], chair[1], 0.6, 0.35, sun);
         g.fillStyle = "#e9ecef"; g.fillRect(chair[0] - 0.4 * s, chair[1] - 0.4 * s, 0.8 * s, 0.8 * s);
-        g.fillStyle = "rgba(0,0,0,0.12)"; g.fillRect(chair[0] - 0.4 * s, chair[1] - 0.4 * s, 0.8 * s, 0.25 * s);
-        // joueurs et balle
+        // joueurs : ombres selon la lumière
         const p1 = [-(DL / 2 + 0.8) * s, 1.6 * s], p2 = [(DL / 2 - 2.4) * s, -2.2 * s];
         player(p1[0], p1[1], [244, 244, 246], 0.15);
         player(p2[0], p2[1], [52, 66, 92], Math.PI - 0.3);
         const bounce = [(SL + 1.2) * s, -2.6 * s];
         g.restore();
+
         const P1 = W2(...p1), P2 = W2(...p2), B = W2(...bounce), CH = W2(...chair), BE = W2(2.6 * s, benchY);
         const hl = [[-DL / 2 * s, -DW / 2 * s], [DL / 2 * s, -DW / 2 * s], [DL / 2 * s, DW / 2 * s], [-DL / 2 * s, DW / 2 * s]].map(([x, y]) => W2(x, y));
+
+        // Retouche finale, après les arbres : nuit (projecteurs) ou lumière dorée
+        const post = (gg) => {
+            {
+                gg.save(); gg.globalCompositeOperation = "soft-light";
+                const wg = gg.createLinearGradient(a.x, a.y, a.x + a.w, a.y + a.h);
+                wg.addColorStop(0, "rgba(255,190,110,0.55)"); wg.addColorStop(1, "rgba(60,30,80,0.3)");
+                gg.fillStyle = wg; gg.fillRect(0, 0, W, H); gg.restore();
+            }
+        };
+
         return {
-            mask: (m) => { m.save(); m.translate(C[0], C[1]); m.rotate(rot); m.fillRect(-EL / 2 * s - 3 * s, -EW / 2 * s - 3 * s, EL * s + 6 * s, EW * s + 6 * s); m.restore(); },
-            main: W2(-(DL / 2 - 2.5) * s, (DW / 2) * s), a1: BE, a2: CH, scale: "5 m",
+            mask, post, labels, scale: "5 m",
+            main: W2(-(DL / 2 - 2.5) * s, (DW / 2) * s),
+            a1: BE, a2: CH,
             focus: W2(0, 0),
             highlight: (o, acc) => {
                 o.save();
                 o.beginPath(); hl.forEach(([x, y], i) => (i ? o.lineTo(x, y) : o.moveTo(x, y))); o.closePath();
                 o.strokeStyle = rgb(acc, 0.7); o.lineWidth = 1.4; o.setLineDash([6, 6]); o.stroke(); o.setLineDash([]);
-                // trajectoire du dernier échange : frappe, rebond, joueur adverse
                 o.beginPath(); o.moveTo(P1[0], P1[1]);
                 o.quadraticCurveTo((P1[0] + B[0]) / 2, Math.min(P1[1], B[1]) - s * 3, B[0], B[1]);
                 o.shadowColor = rgb(acc, 0.5); o.shadowBlur = 8; o.strokeStyle = rgb(acc, 0.95); o.lineWidth = 2.4; o.lineCap = "round"; o.stroke();
