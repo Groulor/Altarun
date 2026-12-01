@@ -176,178 +176,260 @@
     }
 
     // =====================================================================
-    // Tennis : 6 courts (4 terre battue, 2 dur), club house, parking
+    // Tennis : un court en terre battue vu de près (joueurs, filet, balle)
     // =====================================================================
     function tennis(g, c) {
         const { a, sc } = c;
-        const N = 6, cw = 18.3, ch = 36.6;
-        const s = Math.min((a.w * 0.84) / (N * cw), (a.h * 0.6) / ch);
-        const rot = -0.1;
-        const C = [a.x + a.w * 0.5, a.y + a.h * 0.56];
+        // mètres -> pixels : l'enclos (36,6 × 18,3 m) remplit la zone
+        const EL = 36.58, EW = 18.29, DL = 23.77, DW = 10.97, SW = 8.23, SL = 6.4;
+        // Gros plan : le court remplit la hauteur et passe sous la carte détail (verre)
+        const s = (a.h * 0.9) / (EW + 4.4);
+        const rot = -0.06;
+        const C = [a.x + (EL / 2 + 2.2) * s + a.w * 0.02, a.y + a.h * 0.54];
         const W2 = toWorld(C[0], C[1], rot);
-        const bw = N * cw * s, bh = ch * s;
-        const lw = Math.max(1, s * 0.09);
-        g.save(); g.translate(C[0], C[1]); g.rotate(rot);
-        // dallage + ombre
-        g.fillStyle = "rgba(0,0,0,0.25)"; g.fillRect(-bw / 2 - 3 * s + 5, -bh / 2 - 3 * s + 6, bw + 6 * s, bh + 6 * s);
-        g.fillStyle = rgb(sc.concrete); g.fillRect(-bw / 2 - 3 * s, -bh / 2 - 3 * s, bw + 6 * s, bh + 6 * s);
-        g.beginPath(); g.rect(-bw / 2 - 3 * s, -bh / 2 - 3 * s, bw + 6 * s, bh + 6 * s); grainFill(g, 0.7);
-        const cells = [];
-        for (let i = 0; i < N; i++) {
-            const x0 = -bw / 2 + i * cw * s, y0 = -bh / 2;
-            const clay = i < 4;
-            g.fillStyle = rgb(clay ? sc.clay : shade(sc.hard, 0.7)); g.fillRect(x0, y0, cw * s, bh);
-            g.beginPath(); g.rect(x0, y0, cw * s, bh); grainFill(g, clay ? 1 : 0.5);
-            const cx = x0 + (cw * s) / 2, cy = 0;
-            const dw = 10.97 * s, dl = 23.77 * s, sw = 8.23 * s, sl = 6.4 * s;
-            if (!clay) { g.fillStyle = rgb(sc.hard); g.fillRect(cx - dw / 2, cy - dl / 2, dw, dl); }
-            else {
-                // usure claire derrière les lignes de fond
-                [-1, 1].forEach((k) => { const eg = g.createRadialGradient(cx, cy + k * (dl / 2 + 1.2 * s), 1, cx, cy + k * (dl / 2 + 1.2 * s), dw * 0.55); eg.addColorStop(0, "rgba(255,235,210,0.16)"); eg.addColorStop(1, "rgba(255,235,210,0)"); g.fillStyle = eg; g.fillRect(x0, y0, cw * s, bh); });
+        const lw = Math.max(1.3, 0.06 * s);
+        const R = rand(57);
+        const clayHi = mix(sc.clay, [255, 228, 200], 0.16), clayLo = shade(sc.clay, 0.86);
+
+        function court(oy, surface, main) {
+            const x0 = -EL / 2 * s, y0 = oy - EW / 2 * s;
+            const clay = surface === "clay";
+            // enclos + brise-vue sombre
+            g.fillStyle = rgb(clay ? sc.clay : shade(sc.hard, 0.72)); g.fillRect(x0, y0, EL * s, EW * s);
+            g.beginPath(); g.rect(x0, y0, EL * s, EW * s); grainFill(g, clay ? 1.3 : 0.6);
+            if (clay) {
+                // passage du filet de traîne : longues bandes à peine visibles
+                for (let k = 0; k < 26; k++) { g.fillStyle = k % 2 ? rgb(clayHi, 0.05) : rgb(clayLo, 0.06); g.fillRect(x0, y0 + (k / 26) * EW * s, EL * s, (EW * s) / 26); }
+                // glissades et usure derrière les lignes de fond
+                [-1, 1].forEach((side) => {
+                    const bx = side * (DL / 2 + 1.4) * s;
+                    const eg = g.createRadialGradient(bx, oy, 2, bx, oy, DW * 0.6 * s);
+                    eg.addColorStop(0, rgb(clayHi, 0.32)); eg.addColorStop(1, rgb(clayHi, 0));
+                    g.fillStyle = eg; g.fillRect(x0, y0, EL * s, EW * s);
+                    if (main) {
+                        g.strokeStyle = rgb(clayHi, 0.35); g.lineCap = "round";
+                        for (let k = 0; k < 9; k++) {
+                            const px = bx + (R() - 0.5) * 3 * s, py = oy + (R() - 0.5) * DW * 0.9 * s, len = (0.6 + R()) * s;
+                            g.lineWidth = 0.18 * s; g.beginPath(); g.moveTo(px, py); g.quadraticCurveTo(px + len * 0.4 * side, py + len * 0.3, px + len * side * 0.2, py + len); g.stroke();
+                        }
+                    }
+                });
+            } else {
+                g.fillStyle = rgb(sc.hard); g.fillRect(-DL / 2 * s, oy - DW / 2 * s, DL * s, DW * s);
             }
-            g.strokeStyle = "rgba(255,255,255,0.88)"; g.lineWidth = lw;
-            g.strokeRect(cx - dw / 2, cy - dl / 2, dw, dl);
+            // lignes
+            g.strokeStyle = "rgba(255,255,255,0.9)"; g.lineWidth = lw; g.lineCap = "butt";
+            g.strokeRect(-DL / 2 * s, oy - DW / 2 * s, DL * s, DW * s);
             g.beginPath();
-            g.moveTo(cx - sw / 2, cy - dl / 2); g.lineTo(cx - sw / 2, cy + dl / 2);
-            g.moveTo(cx + sw / 2, cy - dl / 2); g.lineTo(cx + sw / 2, cy + dl / 2);
-            g.moveTo(cx - sw / 2, cy - sl); g.lineTo(cx + sw / 2, cy - sl);
-            g.moveTo(cx - sw / 2, cy + sl); g.lineTo(cx + sw / 2, cy + sl);
-            g.moveTo(cx, cy - sl); g.lineTo(cx, cy + sl);
-            g.moveTo(cx, cy - dl / 2); g.lineTo(cx, cy - dl / 2 + 0.4 * s);
-            g.moveTo(cx, cy + dl / 2); g.lineTo(cx, cy + dl / 2 - 0.4 * s);
+            g.moveTo(-DL / 2 * s, oy - SW / 2 * s); g.lineTo(DL / 2 * s, oy - SW / 2 * s);
+            g.moveTo(-DL / 2 * s, oy + SW / 2 * s); g.lineTo(DL / 2 * s, oy + SW / 2 * s);
+            g.moveTo(-SL * s, oy - SW / 2 * s); g.lineTo(-SL * s, oy + SW / 2 * s);
+            g.moveTo(SL * s, oy - SW / 2 * s); g.lineTo(SL * s, oy + SW / 2 * s);
+            g.moveTo(-SL * s, oy); g.lineTo(SL * s, oy);
+            g.moveTo(-DL / 2 * s, oy); g.lineTo(-DL / 2 * s + 0.3 * s, oy);
+            g.moveTo(DL / 2 * s, oy); g.lineTo(DL / 2 * s - 0.3 * s, oy);
             g.stroke();
-            // filet et son ombre
-            g.strokeStyle = "rgba(0,0,0,0.35)"; g.lineWidth = s * 0.35; g.beginPath(); g.moveTo(cx - dw / 2 - 0.9 * s + 2, 3); g.lineTo(cx + dw / 2 + 0.9 * s + 2, 3); g.stroke();
-            g.strokeStyle = "rgba(245,245,245,0.9)"; g.lineWidth = Math.max(1.2, s * 0.14); g.beginPath(); g.moveTo(cx - dw / 2 - 0.9 * s, 0); g.lineTo(cx + dw / 2 + 0.9 * s, 0); g.stroke();
-            cells.push({ x0, y0, cx, cy });
+            // filet : ombre portée, bande blanche, poteaux
+            const ny = DW / 2 + 0.92;
+            g.strokeStyle = "rgba(0,0,0,0.32)"; g.lineWidth = 0.55 * s; g.beginPath(); g.moveTo(0.45 * s, oy - ny * s + 0.5 * s); g.lineTo(0.45 * s, oy + ny * s + 0.5 * s); g.stroke();
+            g.strokeStyle = "rgba(30,32,34,0.7)"; g.lineWidth = 0.14 * s; g.beginPath(); g.moveTo(0, oy - ny * s); g.lineTo(0, oy + ny * s); g.stroke();
+            g.strokeStyle = "rgba(250,250,250,0.95)"; g.lineWidth = Math.max(1.6, 0.08 * s); g.beginPath(); g.moveTo(0, oy - ny * s); g.lineTo(0, oy + ny * s); g.stroke();
+            [-1, 1].forEach((k) => { g.fillStyle = "rgba(0,0,0,0.35)"; g.beginPath(); g.arc(0.3 * s, oy + k * ny * s + 0.35 * s, 0.22 * s, 0, TAU); g.fill(); g.fillStyle = "#2a2d30"; g.beginPath(); g.arc(0, oy + k * ny * s, 0.18 * s, 0, TAU); g.fill(); });
+            // brise-vue (bord de l'enclos)
+            g.strokeStyle = "rgba(0,0,0,0.3)"; g.lineWidth = 0.5 * s; g.strokeRect(x0 + 0.35 * s, y0 + 0.45 * s, EL * s, EW * s);
+            g.strokeStyle = "rgba(22,44,34,0.95)"; g.lineWidth = 0.28 * s; g.strokeRect(x0, y0, EL * s, EW * s);
         }
-        // grillages entre les courts
-        g.strokeStyle = "rgba(15,18,20,0.55)"; g.lineWidth = 1.2;
-        for (let i = 0; i <= N; i++) { const x = -bw / 2 + i * cw * s; g.beginPath(); g.moveTo(x, -bh / 2); g.lineTo(x, bh / 2); g.stroke(); }
-        g.strokeRect(-bw / 2, -bh / 2, bw, bh);
-        // joueurs sur le court 3
-        const p3 = cells[2];
-        [[-2.2, -9.5], [1.6, 10.4]].forEach(([dx, dy]) => {
-            g.fillStyle = "rgba(0,0,0,0.35)"; g.beginPath(); g.arc(p3.cx + dx * s + 2, dy * s + 2, s * 0.55, 0, TAU); g.fill();
-            g.fillStyle = "#fff"; g.beginPath(); g.arc(p3.cx + dx * s, dy * s, s * 0.5, 0, TAU); g.fill();
+
+        function player(x, y, shirt, facing) {
+            g.fillStyle = "rgba(0,0,0,0.3)"; g.beginPath(); g.ellipse(x + 0.35 * s, y + 0.45 * s, 0.34 * s, 0.2 * s, 0, 0, TAU); g.fill();
+            g.save(); g.translate(x, y); g.rotate(facing);
+            // raquette
+            g.strokeStyle = "rgba(30,30,30,0.9)"; g.lineWidth = 0.05 * s; g.beginPath(); g.moveTo(0.05 * s, 0.25 * s); g.lineTo(0.45 * s, 0.55 * s); g.stroke();
+            g.fillStyle = "rgba(240,240,240,0.9)"; g.beginPath(); g.ellipse(0.62 * s, 0.68 * s, 0.17 * s, 0.13 * s, 0.6, 0, TAU); g.fill();
+            g.fillStyle = rgb(shirt); g.beginPath(); g.ellipse(0, 0, 0.16 * s, 0.3 * s, 0, 0, TAU); g.fill();
+            g.fillStyle = "#3a2a22"; g.beginPath(); g.arc(0.04 * s, 0, 0.12 * s, 0, TAU); g.fill();
+            g.restore();
+        }
+
+        g.save(); g.translate(C[0], C[1]); g.rotate(rot);
+        // allée entre les courts, puis les courts voisins (coupés) et le court principal
+        const ap = 2.2 * s; // allée béton autour de l'enclos
+        g.fillStyle = "rgba(0,0,0,0.28)"; g.fillRect(-EL / 2 * s - ap + 6, -EW / 2 * s - ap + 8, EL * s + 2 * ap, EW * s + 2 * ap);
+        g.fillStyle = rgb(sc.concrete); g.fillRect(-EL / 2 * s - ap, -EW / 2 * s - ap, EL * s + 2 * ap, EW * s + 2 * ap);
+        g.beginPath(); g.rect(-EL / 2 * s - ap, -EW / 2 * s - ap, EL * s + 2 * ap, EW * s + 2 * ap); grainFill(g, 0.8);
+        court(0, "clay", true);
+        // bancs et chaise d'arbitre côté filet
+        const benchY = (EW / 2 - 1.3) * s;
+        [-2.6, 2.6].forEach((bx) => {
+            g.fillStyle = "rgba(0,0,0,0.3)"; g.fillRect(bx * s - 0.9 * s + 0.3 * s, benchY + 0.35 * s, 1.8 * s, 0.5 * s);
+            g.fillStyle = "#eef0f2"; g.fillRect(bx * s - 0.9 * s, benchY, 1.8 * s, 0.5 * s);
         });
-        // club house
-        const hw = 46 * s, hh = 15 * s, hx = -bw / 2 + 8 * s, hy = -bh / 2 - 3 * s - 9 * s - hh;
-        g.fillStyle = "rgba(0,0,0,0.3)"; g.fillRect(hx + 6, hy + 7, hw, hh);
-        g.fillStyle = rgb(shade(sc.concrete, 0.82)); g.fillRect(hx - 4 * s, hy + hh, hw + 8 * s, 6 * s); // terrasse
-        g.fillStyle = rgb(mix(sc.roof, [255, 255, 255], 0.12)); g.fillRect(hx, hy, hw, hh / 2);
-        g.fillStyle = rgb(shade(sc.roof, 0.72)); g.fillRect(hx, hy + hh / 2, hw, hh / 2);
-        g.strokeStyle = "rgba(255,255,255,0.18)"; g.lineWidth = 1; g.beginPath(); g.moveTo(hx, hy + hh / 2); g.lineTo(hx + hw, hy + hh / 2); g.stroke();
-        // parking
-        const py = bh / 2 + 3 * s + 6 * s, pw = 64 * s;
-        g.fillStyle = rgb(shade(sc.concrete, 0.55)); g.fillRect(-bw / 2 + 4 * s, py, pw, 12 * s);
-        const R = rand(17);
-        const carCols = [[200, 204, 210], [40, 44, 50], [150, 154, 160], [120, 40, 40], [220, 222, 224], [60, 80, 110]];
-        for (let k = 0; k < 13; k++) {
-            const x = -bw / 2 + 5 * s + k * 4.8 * s;
-            g.strokeStyle = "rgba(255,255,255,0.25)"; g.lineWidth = 0.8; g.beginPath(); g.moveTo(x, py); g.lineTo(x, py + 5 * s); g.stroke();
-            if (R() < 0.6) { const col = carCols[Math.floor(R() * carCols.length)]; g.fillStyle = rgb(col); g.beginPath(); g.roundRect(x + 0.7 * s, py + 0.5 * s, 3.4 * s, 4.4 * s, s * 0.8); g.fill(); g.fillStyle = "rgba(0,0,0,0.25)"; g.fillRect(x + 1.1 * s, py + 1.6 * s, 2.6 * s, 1.2 * s); }
-        }
+        const chair = [0, (DW / 2 + 1.9) * s * -1];
+        g.fillStyle = "rgba(0,0,0,0.32)"; g.fillRect(chair[0] - 0.4 * s + 0.6 * s, chair[1] - 0.4 * s + 0.7 * s, 0.8 * s, 0.8 * s);
+        g.fillStyle = "#e9ecef"; g.fillRect(chair[0] - 0.4 * s, chair[1] - 0.4 * s, 0.8 * s, 0.8 * s);
+        g.fillStyle = "rgba(0,0,0,0.12)"; g.fillRect(chair[0] - 0.4 * s, chair[1] - 0.4 * s, 0.8 * s, 0.25 * s);
+        // joueurs et balle
+        const p1 = [-(DL / 2 + 0.8) * s, 1.6 * s], p2 = [(DL / 2 - 2.4) * s, -2.2 * s];
+        player(p1[0], p1[1], [244, 244, 246], 0.15);
+        player(p2[0], p2[1], [52, 66, 92], Math.PI - 0.3);
+        const bounce = [(SL + 1.2) * s, -2.6 * s];
         g.restore();
-        const corners = (cell) => [[cell.x0, cell.y0], [cell.x0 + cw * s, cell.y0], [cell.x0 + cw * s, cell.y0 + bh], [cell.x0, cell.y0 + bh]].map(([x, y]) => W2(x, y));
-        const hl = corners(cells[2]);
+        const P1 = W2(...p1), P2 = W2(...p2), B = W2(...bounce), CH = W2(...chair), BE = W2(2.6 * s, benchY);
+        const hl = [[-DL / 2 * s, -DW / 2 * s], [DL / 2 * s, -DW / 2 * s], [DL / 2 * s, DW / 2 * s], [-DL / 2 * s, DW / 2 * s]].map(([x, y]) => W2(x, y));
         return {
-            mask: (m) => {
-                m.save(); m.translate(C[0], C[1]); m.rotate(rot);
-                m.fillRect(-bw / 2 - 12 * s, hy - 6 * s, bw + 24 * s, bh / 2 + 3 * s - hy + 6 * s + 6 * s + 22 * s);
-                m.restore();
-            },
-            main: W2(cells[2].cx, -bh / 2), a1: W2(cells[0].cx, -bh * 0.18), a2: W2(hx + hw / 2, hy), scale: "20 m",
-            focus: W2(cells[2].cx, 0),
+            mask: (m) => { m.save(); m.translate(C[0], C[1]); m.rotate(rot); m.fillRect(-EL / 2 * s - 3 * s, -EW / 2 * s - 3 * s, EL * s + 6 * s, EW * s + 6 * s); m.restore(); },
+            main: W2(-(DL / 2 - 2.5) * s, (DW / 2) * s), a1: BE, a2: CH, scale: "5 m",
+            focus: W2(0, 0),
             highlight: (o, acc) => {
-                o.save(); o.beginPath(); hl.forEach(([x, y], i) => (i ? o.lineTo(x, y) : o.moveTo(x, y))); o.closePath();
-                o.fillStyle = rgb(acc, 0.14); o.fill(); o.strokeStyle = rgb(acc, 0.9); o.lineWidth = 2; o.stroke(); o.restore();
+                o.save();
+                o.beginPath(); hl.forEach(([x, y], i) => (i ? o.lineTo(x, y) : o.moveTo(x, y))); o.closePath();
+                o.strokeStyle = rgb(acc, 0.7); o.lineWidth = 1.4; o.setLineDash([6, 6]); o.stroke(); o.setLineDash([]);
+                // trajectoire du dernier échange : frappe, rebond, joueur adverse
+                o.beginPath(); o.moveTo(P1[0], P1[1]);
+                o.quadraticCurveTo((P1[0] + B[0]) / 2, Math.min(P1[1], B[1]) - s * 3, B[0], B[1]);
+                o.shadowColor = rgb(acc, 0.5); o.shadowBlur = 8; o.strokeStyle = rgb(acc, 0.95); o.lineWidth = 2.4; o.lineCap = "round"; o.stroke();
+                o.shadowBlur = 0; o.setLineDash([3, 5]);
+                o.beginPath(); o.moveTo(B[0], B[1]); o.lineTo(P2[0], P2[1]); o.strokeStyle = rgb(acc, 0.6); o.lineWidth = 1.6; o.stroke(); o.setLineDash([]);
+                [10, 18].forEach((r, i) => { o.beginPath(); o.arc(B[0], B[1], r, 0, TAU); o.strokeStyle = `rgba(255,255,255,${0.4 - i * 0.15})`; o.lineWidth = 1; o.stroke(); });
+                o.beginPath(); o.arc(B[0], B[1], 3.6, 0, TAU); o.fillStyle = "#e4f56a"; o.fill();
+                o.restore();
             },
+            extraPins: [{ x: (P1[0] + B[0]) / 2 + s * 0.5, y: (P1[1] + B[1]) / 2 + s * 1.6, label: "142 km/h", flat: true }],
         };
     }
 
     // =====================================================================
-    // Natation : bassin de 50 m (10 lignes), plage, bassin d'apprentissage
+    // Natation : gros plan sur le départ du bassin (plots, lignes d'eau)
     // =====================================================================
     function swim(g, c) {
-        const { a, sc } = c;
-        const s = Math.min((a.w * 0.86) / 90, (a.h * 0.6) / 25);
-        const rot = 0.04;
-        // centre du grand bassin, décalé pour que la plage et le petit bassin restent dans la zone
-        const C = [a.x + a.w * 0.5 - 13 * s, a.y + a.h * 0.56];
-        const W2 = toWorld(C[0], C[1], rot);
-        const L = 50 * s, Wd = 25 * s, m = 6 * s;
-        g.save(); g.translate(C[0], C[1]); g.rotate(rot);
-        // plage + bassin d'apprentissage
-        const deck = () => { g.beginPath(); g.roundRect(-L / 2 - m, -Wd / 2 - m * 1.6, L + 2 * m + 26 * s, Wd + m * 2.6, 3 * s); };
-        dropShadow(g, deck, 5, 6, 0.25);
-        deck(); g.fillStyle = rgb(sc.concrete); g.fill(); grainFill(g, 0.8);
-        g.save(); deck(); g.clip(); g.strokeStyle = "rgba(0,0,0,0.05)"; g.lineWidth = 1;
-        for (let x = -L / 2 - m; x < L / 2 + 30 * s; x += 2 * s) { g.beginPath(); g.moveTo(x, -Wd); g.lineTo(x, Wd); g.stroke(); }
-        g.restore();
-        const water = (x, y, w, h) => {
-            g.fillStyle = "rgba(255,255,255,0.9)"; g.fillRect(x - 0.35 * s, y - 0.35 * s, w + 0.7 * s, h + 0.7 * s);
-            const wg = g.createLinearGradient(x, y, x, y + h);
-            wg.addColorStop(0, rgb(sc.waterHi)); wg.addColorStop(0.5, rgb(mix(sc.water, sc.waterHi, 0.35))); wg.addColorStop(1, rgb(sc.waterHi));
-            g.fillStyle = wg; g.fillRect(x, y, w, h);
-            // reflets (caustiques)
-            g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
-            g.strokeStyle = "rgba(255,255,255,0.10)"; g.lineWidth = 1;
-            const R = rand(Math.round(x * 7 + y));
-            for (let k = 0; k < (w * h) / 260; k++) {
-                const px = x + R() * w, py = y + R() * h, r = 3 + R() * 6;
-                g.beginPath(); g.ellipse(px, py, r, r * 0.55, R() * 3, 0, Math.PI * (1 + R())); g.stroke();
-            }
-            g.restore();
+        const { a, sc, W, H } = c;
+        const Lw = Math.max(48, Math.min(84, (a.h * 0.86) / 5)); // largeur d'une ligne (2,5 m)
+        const m = Lw / 2.5;                                        // pixels par mètre
+        const wall = a.x + a.w * 0.14;                             // mur de départ
+        const y4 = a.y + a.h * 0.56;                               // centre de la ligne 4
+        const laneY = (k) => y4 + (k - 4) * Lw;                    // centre de la ligne k (1 à 10)
+        const top = laneY(1) - Lw / 2, bot = laneY(10) + Lw / 2;
+        const gut = 0.35 * m;
+        const R = rand(73);
+
+        // plage carrelée
+        g.fillStyle = rgb(sc.concrete); g.fillRect(0, 0, W, H);
+        g.beginPath(); g.rect(0, 0, W, H); grainFill(g, 0.7);
+        g.strokeStyle = "rgba(0,0,0,0.06)"; g.lineWidth = 1;
+        const tile = 0.5 * m;
+        for (let x = wall; x > -tile; x -= tile) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+        for (let y = top - gut; y > -tile; y -= tile) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+        for (let y = bot + gut; y < H + tile; y += tile) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+        for (let y = top; y < bot; y += tile) { g.beginPath(); g.moveTo(0, y); g.lineTo(wall - gut, y); g.stroke(); }
+
+        // goulottes (grilles de débordement)
+        const grate = (x, y, w, h, vertical) => {
+            g.fillStyle = "rgba(240,242,244,0.95)"; g.fillRect(x, y, w, h);
+            g.fillStyle = "rgba(0,0,0,0.22)";
+            if (vertical) for (let yy = y; yy < y + h; yy += 3) g.fillRect(x + 1, yy, w - 2, 1);
+            else for (let xx = x; xx < x + w; xx += 3) g.fillRect(xx, y + 1, 1, h - 2);
         };
-        water(-L / 2, -Wd / 2, L, Wd);
-        water(L / 2 + m + 3 * s, -Wd / 2 + 2 * s, 16 * s, 10 * s);
-        // lignes de fond et lignes d'eau
-        const lane = 2.5 * s;
-        for (let i = 0; i < 10; i++) {
-            const y = -Wd / 2 + lane * (i + 0.5);
-            g.strokeStyle = "rgba(8,28,56,0.45)"; g.lineWidth = 0.25 * s;
-            g.beginPath(); g.moveTo(-L / 2 + 2 * s, y); g.lineTo(L / 2 - 2 * s, y); g.stroke();
-            g.beginPath(); g.moveTo(-L / 2 + 2 * s, y - 0.5 * s); g.lineTo(-L / 2 + 2 * s, y + 0.5 * s); g.moveTo(L / 2 - 2 * s, y - 0.5 * s); g.lineTo(L / 2 - 2 * s, y + 0.5 * s); g.stroke();
+        grate(wall - gut, top - gut, gut, bot - top + 2 * gut, true);
+        grate(wall, top - gut, W - wall, gut, false);
+        grate(wall, bot, W - wall, gut, false);
+
+        // eau : dégradé + caustiques calculées (réseau de reflets)
+        const ww = W - wall, wh = bot - top;
+        const wg = g.createLinearGradient(0, top, 0, bot);
+        wg.addColorStop(0, rgb(sc.waterHi)); wg.addColorStop(0.5, rgb(mix(sc.water, sc.waterHi, 0.5))); wg.addColorStop(1, rgb(sc.waterHi));
+        g.fillStyle = wg; g.fillRect(wall, top, ww, wh);
+        const cw = Math.ceil(ww / 3), chh = Math.ceil(wh / 3);
+        const cc = document.createElement("canvas"); cc.width = cw; cc.height = chh;
+        const cx = cc.getContext("2d"), img = cx.createImageData(cw, chh);
+        const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+        const vn = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf); const p = hash(xi, yi), q = hash(xi + 1, yi), r = hash(xi, yi + 1), t = hash(xi + 1, yi + 1); return p + (q - p) * u + (r - p) * v + (p - q - r + t) * u * v; };
+        for (let j = 0; j < chh; j++) for (let i = 0; i < cw; i++) {
+            const n = vn(i / 9, j / 9) * 0.65 + vn(i / 4.5 + 30, j / 4.5) * 0.35;
+            const v = Math.max(0, 1 - Math.abs(n - 0.5) * 9);
+            const o = (j * cw + i) * 4;
+            img.data[o] = img.data[o + 1] = img.data[o + 2] = 255; img.data[o + 3] = v * v * 150;
         }
+        cx.putImageData(img, 0, 0);
+        g.save(); g.globalAlpha = 0.34; g.imageSmoothingEnabled = true; g.drawImage(cc, wall, top, ww, wh); g.restore();
+
+        // repères au fond : bande sombre au centre de chaque ligne, T à 2 m du mur
+        for (let k = 1; k <= 10; k++) {
+            const y = laneY(k), bw = 0.25 * m;
+            g.fillStyle = "rgba(10,30,62,0.42)";
+            g.fillRect(wall + 2 * m, y - bw / 2, W - wall, bw);
+            g.fillRect(wall + 2 * m - bw / 2, y - 0.5 * m, bw, 1 * m);
+            g.fillRect(wall, y - bw / 2, 0.3 * m, bw); // cible au mur
+        }
+
+        // fanions de dos à 5 m
+        const fx = wall + 5 * m;
+        g.strokeStyle = "rgba(0,0,0,0.25)"; g.lineWidth = 1; g.beginPath(); g.moveTo(fx + 3, top - gut); g.lineTo(fx + 3, bot + gut); g.stroke();
+        g.strokeStyle = "rgba(255,255,255,0.7)"; g.beginPath(); g.moveTo(fx, top - gut); g.lineTo(fx, bot + gut); g.stroke();
+        const flagCols = ["#d84a4a", "#f2f2f2", "#2f6fd0"];
+        for (let y = top, k = 0; y < bot; y += 0.32 * m, k++) { g.fillStyle = flagCols[k % 3]; g.beginPath(); g.moveTo(fx, y); g.lineTo(fx + 0.28 * m, y + 0.14 * m); g.lineTo(fx, y + 0.28 * m); g.closePath(); g.fill(); }
+
+        // lignes d'eau : flotteurs en disques (rouges sur les 5 premiers mètres)
         for (let k = 1; k < 10; k++) {
-            const y = -Wd / 2 + lane * k;
-            const seg = 0.5 * s;
-            for (let x = -L / 2; x < L / 2; x += seg) {
-                const end = x < -L / 2 + 5 * s || x > L / 2 - 5 * s;
-                g.fillStyle = end ? "rgba(214,80,80,0.75)" : Math.floor((x + L) / seg) % 2 ? "rgba(255,255,255,0.6)" : "rgba(60,120,200,0.6)";
-                g.fillRect(x, y - 0.09 * s, seg * 0.9, 0.18 * s);
+            const y = laneY(k) + Lw / 2, r = 0.075 * m;
+            for (let x = wall + r; x < W; x += r * 2.2) {
+                const red = x < wall + 5 * m, alt = Math.floor((x - wall) / (r * 2.2)) % 2;
+                const col = red ? [214, 72, 72] : alt ? [242, 244, 246] : [52, 116, 206];
+                g.fillStyle = "rgba(0,0,0,0.18)"; g.beginPath(); g.arc(x + 1.5, y + 2, r, 0, TAU); g.fill();
+                const dg = g.createRadialGradient(x - r * 0.4, y - r * 0.4, 0.5, x, y, r);
+                dg.addColorStop(0, rgb(mix(col, [255, 255, 255], 0.35))); dg.addColorStop(1, rgb(shade(col, 0.8)));
+                g.fillStyle = dg; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
             }
         }
-        // plots de départ
-        for (let i = 0; i < 10; i++) { const y = -Wd / 2 + lane * (i + 0.5); g.fillStyle = "rgba(255,255,255,0.92)"; g.fillRect(-L / 2 - 1.1 * s, y - 0.5 * s, 0.9 * s, 1 * s); }
-        // nageurs (ligne 4 : la tienne) et transats
-        const swimmer = (x, i) => {
-            const y = -Wd / 2 + lane * (i + 0.5);
-            g.strokeStyle = "rgba(255,255,255,0.35)"; g.lineWidth = 1;
-            g.beginPath(); g.moveTo(x - 0.3 * s, y); g.lineTo(x - 3 * s, y - 0.8 * s); g.moveTo(x - 0.3 * s, y); g.lineTo(x - 3 * s, y + 0.8 * s); g.stroke();
-            g.fillStyle = "rgba(255,255,255,0.95)"; g.beginPath(); g.ellipse(x, y, 0.45 * s, 0.32 * s, 0, 0, TAU); g.fill();
-        };
-        swimmer(8 * s, 3); swimmer(-12 * s, 5); swimmer(15 * s, 7);
-        for (let k = 0; k < 9; k++) {
-            const x = -L / 2 + 3 * s + k * 5 * s, y = -Wd / 2 - m * 1.3;
-            g.fillStyle = "rgba(0,0,0,0.2)"; g.fillRect(x + 1, y + 1, 1.4 * s, 3.6 * s);
-            g.fillStyle = "rgba(250,250,250,0.85)"; g.fillRect(x, y, 1.4 * s, 3.6 * s);
+
+        // nageurs : corps sous l'eau, bonnet, bras, écume
+        function swimmer(x, y, cap, phase) {
+            g.save(); g.translate(x, y); g.scale(1.3, 1.3);
+            g.fillStyle = "rgba(255,255,255,0.16)";
+            for (let k = 0; k < 14; k++) { g.beginPath(); g.arc(-1.9 * m + R() * 0.6 * m, (R() - 0.5) * 0.5 * m, 0.06 * m + R() * 0.1 * m, 0, TAU); g.fill(); }
+            g.fillStyle = "rgba(235,215,200,0.32)";
+            g.beginPath(); g.ellipse(-0.55 * m, 0, 0.75 * m, 0.2 * m, 0, 0, TAU); g.fill();
+            g.beginPath(); g.ellipse(-1.25 * m, -0.08 * m, 0.4 * m, 0.06 * m, 0.05, 0, TAU); g.ellipse(-1.25 * m, 0.08 * m, 0.4 * m, 0.06 * m, -0.05, 0, TAU); g.fill();
+            g.fillStyle = "rgba(240,224,212,0.55)";
+            g.beginPath(); g.ellipse(0.55 * m, phase * 0.18 * m, 0.45 * m, 0.06 * m, phase * 0.12, 0, TAU); g.fill();
+            g.fillStyle = "rgba(255,255,255,0.55)";
+            for (let k = 0; k < 10; k++) { g.beginPath(); g.arc((R() - 0.2) * 0.4 * m, (R() - 0.5) * 0.45 * m, 0.04 * m + R() * 0.07 * m, 0, TAU); g.fill(); }
+            g.fillStyle = cap; g.beginPath(); g.ellipse(0.08 * m, 0, 0.13 * m, 0.11 * m, 0, 0, TAU); g.fill();
+            g.strokeStyle = "rgba(255,255,255,0.3)"; g.lineWidth = 1;
+            g.beginPath(); g.moveTo(-0.2 * m, -0.18 * m); g.lineTo(-2.2 * m, -0.55 * m); g.moveTo(-0.2 * m, 0.18 * m); g.lineTo(-2.2 * m, 0.55 * m); g.stroke();
+            g.restore();
         }
-        g.restore();
-        const y4 = -Wd / 2 + lane * 3;
-        const hl = [[-L / 2, y4], [L / 2, y4], [L / 2, y4 + lane], [-L / 2, y4 + lane]].map(([x, y]) => W2(x, y));
+        const sx = a.x + a.w * 0.58;
+        swimmer(sx, laneY(4), "#f4f6f8", 1);
+        swimmer(a.x + a.w * 0.9, laneY(6), "#22262b", -1);
+        swimmer(a.x + a.w * 0.34, laneY(2), "#d84a4a", 1);
+
+        // plots de départ numérotés
+        for (let k = 1; k <= 10; k++) {
+            const y = laneY(k), bw = 0.52 * m, bd = 0.62 * m, bx = wall - gut - bd - 0.1 * m;
+            g.fillStyle = "rgba(0,0,0,0.26)"; g.beginPath(); g.roundRect(bx + 0.2 * m, y - bw / 2 + 0.25 * m, bd, bw, 3); g.fill();
+            const bg2 = g.createLinearGradient(bx, 0, bx + bd, 0);
+            bg2.addColorStop(0, "#d7dbe0"); bg2.addColorStop(1, "#f7f8fa");
+            g.fillStyle = bg2; g.beginPath(); g.roundRect(bx, y - bw / 2, bd, bw, 3); g.fill();
+            g.fillStyle = "rgba(60,64,70,0.75)"; g.fillRect(bx + bd - 0.12 * m, y - bw / 2, 0.12 * m, bw);
+            g.fillStyle = "#2b2f35"; g.font = `600 ${Math.round(0.26 * m)}px Inter, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
+            g.fillText(String(k), bx + bd * 0.42, y + 0.5);
+        }
+
+        const blockX = wall - gut - 0.62 * m * 0.6;
         return {
-            mask: (mk) => { mk.save(); mk.translate(C[0], C[1]); mk.rotate(rot); mk.beginPath(); mk.roundRect(-L / 2 - m - 14 * s, -Wd / 2 - m * 1.6 - 10 * s, L + 2 * m + 54 * s, Wd + m * 2.6 + 20 * s, 4 * s); mk.fill(); mk.restore(); },
-            main: W2(8 * s, y4 + lane / 2), a1: W2(-L * 0.3, -Wd / 2), a2: W2(L / 2 + m + 11 * s, -Wd / 2 + 2 * s), scale: "20 m",
-            focus: W2(0, y4),
+            mask: (mk) => mk.fillRect(0, 0, W, H),
+            main: [sx + 0.1 * m, laneY(4) - 0.15 * m], a1: [blockX, laneY(4) - 0.3 * m], a2: [a.x + a.w * 0.78, laneY(2) + Lw / 2], scale: "2 m",
+            focus: [sx - 0.5 * m, laneY(4)],
             highlight: (o, acc) => {
-                o.save(); o.beginPath(); hl.forEach(([x, y], i) => (i ? o.lineTo(x, y) : o.moveTo(x, y))); o.closePath();
-                o.fillStyle = rgb(acc, 0.16); o.fill(); o.strokeStyle = rgb(acc, 0.9); o.lineWidth = 1.8; o.stroke(); o.restore();
+                o.save();
+                const x1 = Math.min(W, a.x + a.w + 40);
+                o.beginPath(); o.rect(wall, laneY(4) - Lw / 2, x1 - wall, Lw);
+                o.fillStyle = rgb(acc, 0.1); o.fill();
+                o.strokeStyle = rgb(acc, 0.85); o.lineWidth = 1.6; o.stroke();
+                o.restore();
             },
         };
     }
-
     // =====================================================================
     // Bloc : clairière sableuse et blocs de grès en forêt
     // =====================================================================

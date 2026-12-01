@@ -1213,9 +1213,9 @@
 
     // ------------------------------------------------------------- carte + détail
     const VENUES = {
-        Tennis: { kind: "tennis", name: "Court 3", sub: "Terre battue", others: [{ label: "Court central" }, { label: "Club house" }] },
+        Tennis: { kind: "tennis", name: "Court 3", sub: "Terre battue", others: [{ label: "Banc des joueurs" }, { label: "Chaise d'arbitre" }] },
         Golf: { kind: "golf", name: "Trou 7", sub: "Green", others: [{ label: "Bunker 3", sub: "Ratissé" }, { label: "Départ 8" }] },
-        Swim: { kind: "swim", name: "Ligne 4", sub: "Nage libre", others: [{ label: "Bassin 50 m" }, { label: "Bassin d'apprentissage" }] },
+        Swim: { kind: "swim", name: "Ligne 4", sub: "Nage libre", others: [{ label: "Plot 4" }, { label: "Bassin 50 m", sub: "10 lignes" }] },
         RockClimbing: { kind: "climb", name: "Secteur dévers", sub: "6c", others: [{ label: "Circuit bleu" }, { label: "Pignon" }] },
     };
 
