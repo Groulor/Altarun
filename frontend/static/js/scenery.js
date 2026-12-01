@@ -237,13 +237,46 @@
             g.restore();
         }
         function player(x, y, shirt, facing, shadows) {
-            (shadows || [sun]).forEach((vec) => shadowOf(x, y, 1, 0.2, vec));
+            (shadows || [sun]).forEach((vec) => shadowOf(x, y, indoor ? 0.8 : 1, 0.22, vec));
             g.save(); g.translate(x, y); g.rotate(facing);
-            g.strokeStyle = "rgba(30,30,30,0.9)"; g.lineWidth = 0.05 * s; g.beginPath(); g.moveTo(0.05 * s, 0.25 * s); g.lineTo(0.45 * s, 0.55 * s); g.stroke();
-            g.fillStyle = "rgba(240,240,240,0.92)"; g.beginPath(); g.ellipse(0.62 * s, 0.68 * s, 0.17 * s, 0.13 * s, 0.6, 0, TAU); g.fill();
-            g.fillStyle = rgb(shirt); g.beginPath(); g.ellipse(0, 0, 0.16 * s, 0.3 * s, 0, 0, TAU); g.fill();
-            g.fillStyle = "#3a2a22"; g.beginPath(); g.arc(0.04 * s, 0, 0.12 * s, 0, TAU); g.fill();
+            // bras et raquette (cadre + tamis)
+            g.strokeStyle = "#d9b49a"; g.lineWidth = 0.09 * s; g.lineCap = "round";
+            g.beginPath(); g.moveTo(0.02 * s, 0.24 * s); g.lineTo(0.36 * s, 0.46 * s); g.stroke();
+            g.beginPath(); g.moveTo(0.02 * s, -0.24 * s); g.lineTo(0.22 * s, -0.3 * s); g.stroke();
+            g.strokeStyle = "#1e2226"; g.lineWidth = 0.05 * s; g.beginPath(); g.moveTo(0.36 * s, 0.46 * s); g.lineTo(0.52 * s, 0.58 * s); g.stroke();
+            g.save(); g.translate(0.68 * s, 0.7 * s); g.rotate(0.65);
+            g.fillStyle = "rgba(255,255,255,0.18)"; g.beginPath(); g.ellipse(0, 0, 0.17 * s, 0.13 * s, 0, 0, TAU); g.fill();
+            g.strokeStyle = "#1e2226"; g.lineWidth = 0.035 * s; g.stroke();
             g.restore();
+            // épaules (ombrées) puis tête et casquette
+            const tg = g.createLinearGradient(-0.2 * s, -0.3 * s, 0.2 * s, 0.3 * s);
+            tg.addColorStop(0, rgb(mix(shirt, [255, 255, 255], 0.25))); tg.addColorStop(1, rgb(shade(shirt, 0.75)));
+            g.fillStyle = tg; g.beginPath(); g.ellipse(0, 0, 0.17 * s, 0.31 * s, 0, 0, TAU); g.fill();
+            g.fillStyle = "#3b2b21"; g.beginPath(); g.arc(0.02 * s, 0, 0.12 * s, 0, TAU); g.fill();
+            g.fillStyle = "rgba(255,255,255,0.85)"; g.beginPath(); g.ellipse(0.1 * s, 0, 0.07 * s, 0.1 * s, 0, 0, TAU); g.fill();
+            g.restore();
+        }
+        function ballDot(x, y, r) {
+            const bg = g.createRadialGradient(x - r * 0.35, y - r * 0.35, 0, x, y, r);
+            bg.addColorStop(0, "#f6ff9e"); bg.addColorStop(1, "#b5cc32");
+            g.fillStyle = bg; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+        }
+        function bench(x, y, towel) {
+            const w = 2 * s, d = 0.5 * s;
+            shadows.forEach((v) => { g.fillStyle = `rgba(0,0,0,${indoor ? 0.12 : 0.28})`; g.beginPath(); g.roundRect(x - w / 2 + v[0] * 0.3 * s, y + v[1] * 0.3 * s, w, d, 0.08 * s); g.fill(); });
+            g.fillStyle = "#f3f4f6"; g.beginPath(); g.roundRect(x - w / 2, y, w, d, 0.08 * s); g.fill();
+            g.fillStyle = "rgba(0,0,0,0.08)"; for (let q = 1; q < 4; q++) g.fillRect(x - w / 2, y + (q * d) / 4, w, 0.02 * s + 0.5);
+            g.fillStyle = rgb(towel); g.beginPath(); g.roundRect(x - w * 0.36, y - 0.04 * s, 0.6 * s, d + 0.1 * s, 0.05 * s); g.fill();
+            g.fillStyle = "#24282d"; g.beginPath(); g.roundRect(x + w * 0.1, y + d + 0.15 * s, 0.9 * s, 0.38 * s, 0.12 * s); g.fill(); // sac
+            g.fillStyle = "rgba(255,255,255,0.18)"; g.fillRect(x + w * 0.1 + 0.1 * s, y + d + 0.2 * s, 0.7 * s, 0.05 * s);
+            [[-0.15, 0.95], [0.02, 0.95]].forEach(([dx, dy]) => { g.fillStyle = "#6fb4e6"; g.beginPath(); g.arc(x + dx * s, y + dy * s, 0.09 * s, 0, TAU); g.fill(); });
+        }
+        function umpire(x, y) {
+            shadows.forEach((v) => { g.fillStyle = `rgba(0,0,0,${indoor ? 0.14 : 0.3})`; g.fillRect(x - 0.5 * s + v[0] * 0.9 * s, y - 0.5 * s + v[1] * 0.9 * s, 1 * s, 1 * s); });
+            g.fillStyle = "#e6e9ec"; g.beginPath(); g.roundRect(x - 0.5 * s, y - 0.5 * s, 1 * s, 1 * s, 0.1 * s); g.fill();
+            g.fillStyle = "#c9ced3"; g.fillRect(x - 0.5 * s, y + 0.15 * s, 1 * s, 0.35 * s); // marches
+            g.fillStyle = "rgba(0,0,0,0.12)"; for (let q = 0; q < 3; q++) g.fillRect(x - 0.5 * s, y + 0.18 * s + q * 0.11 * s, 1 * s, 0.02 * s + 0.4);
+            g.fillStyle = "#2c3238"; g.beginPath(); g.roundRect(x - 0.32 * s, y - 0.4 * s, 0.64 * s, 0.42 * s, 0.08 * s); g.fill(); // siège
         }
         function clayWear() {
             for (let q = 0; q < 26; q++) { g.fillStyle = q % 2 ? rgb(clayHi, 0.05) : rgb(clayLo, 0.06); g.fillRect(-EL / 2 * s, -EW / 2 * s + (q / 26) * EW * s, EL * s, (EW * s) / 26); }
@@ -265,35 +298,68 @@
         const E = { x: -EL / 2 * s, y: -EW / 2 * s, w: EL * s, h: EW * s };
         const ap = 2 * s;
         if (indoor) {
-            // ---- Halle couverte : sol clair, rideaux blancs, lumière homogène
-            // résine acrylique : vert tout autour, bleu dans le court, aspect satiné
-            surfaceFill(-6000, -6000, 12000, 12000, [74, 156, 116], 0.3);
-            surfaceFill(-DL / 2 * s, -DW / 2 * s, DL * s, DW * s, [62, 140, 210], 0.3);
-            const sheen = g.createLinearGradient(E.x, E.y, E.x + E.w, E.y + E.h);
-            sheen.addColorStop(0, "rgba(255,255,255,0.08)"); sheen.addColorStop(0.5, "rgba(255,255,255,0)"); sheen.addColorStop(1, "rgba(255,255,255,0.05)");
-            g.fillStyle = sheen; g.fillRect(-60 * s, -40 * s, 120 * s, 80 * s);
-            // traces de balles et de semelles derrière les lignes de fond
+            // ---- Halle couverte : courts voisins, filets de séparation, résine satinée
+            const BLUE = [64, 136, 204], GREEN = [70, 148, 112], SEP = 3.4; // écart entre deux enclos (m)
+            surfaceFill(-6000, -6000, 12000, 12000, shade(GREEN, 0.92), 0.25);
+            const courtSurface = (oy, main) => {
+                g.save(); g.translate(0, oy);
+                surfaceFill(E.x, E.y, E.w, E.h, GREEN, 0.25);
+                surfaceFill(-DL / 2 * s, -DW / 2 * s, DL * s, DW * s, BLUE, 0.25);
+                // marbrure discrète de la résine
+                g.save(); box(E.x, E.y, E.w, E.h); g.clip();
+                const RM = rand(main ? 11 : 13);
+                for (let q = 0; q < 70; q++) {
+                    const px = E.x + RM() * E.w, py = E.y + RM() * E.h, r = (1 + RM() * 3) * s;
+                    const mg = g.createRadialGradient(px, py, 0, px, py, r);
+                    const c0 = RM() < 0.5 ? "255,255,255" : "0,20,40";
+                    mg.addColorStop(0, `rgba(${c0},0.035)`); mg.addColorStop(1, `rgba(${c0},0)`);
+                    g.fillStyle = mg; g.fillRect(px - r, py - r, 2 * r, 2 * r);
+                }
+                g.restore();
+                // lignes : léger halo puis trait net
+                g.save(); g.globalAlpha = 0.25; const lw0 = lw; g.lineWidth = lw0 * 2.6; courtLines(); g.restore();
+                courtLines();
+                g.restore();
+            };
+            courtSurface((EW + SEP) * s, false);
+            courtSurface(0, true);
+            // usure : traces de semelles et marques de balles derrière les lignes de fond
             [-1, 1].forEach((side) => {
-                const bx = side * (DL / 2 + 0.8) * s;
-                for (let q = 0; q < 22; q++) {
-                    const px = bx + (R() - 0.5) * 3.4 * s, py = (R() - 0.5) * DW * 0.85 * s;
-                    g.fillStyle = R() < 0.7 ? "rgba(10,30,24,0.14)" : "rgba(220,240,120,0.16)";
-                    g.beginPath(); g.ellipse(px, py, (0.12 + R() * 0.3) * s, (0.05 + R() * 0.07) * s, R() * 3, 0, TAU); g.fill();
+                const bx = side * (DL / 2 + 0.9) * s;
+                const ug = g.createRadialGradient(bx, 0, 0, bx, 0, DW * 0.55 * s);
+                ug.addColorStop(0, "rgba(255,255,255,0.07)"); ug.addColorStop(1, "rgba(255,255,255,0)");
+                g.fillStyle = ug; g.fillRect(bx - DW * s, -DW * s, 2 * DW * s, 2 * DW * s);
+                for (let q = 0; q < 26; q++) {
+                    const px = bx + (R() - 0.5) * 3.2 * s, py = (R() - 0.5) * DW * 0.85 * s;
+                    g.fillStyle = R() < 0.75 ? "rgba(12,28,40,0.12)" : "rgba(228,245,120,0.18)";
+                    g.beginPath(); g.ellipse(px, py, (0.1 + R() * 0.28) * s, (0.04 + R() * 0.06) * s, R() * 3, 0, TAU); g.fill();
                 }
             });
-            courtLines(); net();
-            // rideaux de fond de court (toile claire, plis)
-            [-1, 1].forEach((side) => {
-                const x0 = side < 0 ? E.x - 0.5 * s : E.x + E.w;
-                g.fillStyle = "rgba(0,0,0,0.12)"; g.fillRect(x0 - side * 0.3 * s, E.y - 1.5 * s, 0.5 * s, E.h + 3 * s);
-                g.fillStyle = "#e9ecef"; g.fillRect(x0, E.y - 1.5 * s, 0.5 * s, E.h + 3 * s);
-                g.fillStyle = "rgba(0,0,0,0.07)";
-                for (let y = E.y - 1.5 * s; y < E.y + E.h + 1.5 * s; y += 0.7 * s) g.fillRect(x0, y, 0.5 * s, 0.14 * s);
+            net();
+            // filets de séparation entre les courts (toile vert foncé suspendue, ombre douce)
+            [1].forEach((side) => {
+                const y = side * (EW / 2 + SEP / 2) * s;
+                const og = g.createLinearGradient(0, y - 1.4 * s, 0, y + 1.4 * s);
+                og.addColorStop(0, "rgba(0,0,0,0)"); og.addColorStop(0.5, "rgba(0,0,0,0.28)"); og.addColorStop(1, "rgba(0,0,0,0)");
+                g.fillStyle = og; g.fillRect(-60 * s, y - 1.4 * s, 120 * s, 2.8 * s);
+                g.fillStyle = "#1d3a2e"; g.fillRect(-60 * s, y - 0.12 * s, 120 * s, 0.24 * s);
+                g.fillStyle = "rgba(255,255,255,0.12)"; g.fillRect(-60 * s, y - 0.12 * s, 120 * s, 0.05 * s);
             });
-            // filets de séparation le long des côtés
-            g.strokeStyle = "rgba(40,48,56,0.45)"; g.lineWidth = 0.1 * s; g.setLineDash([0.3 * s, 0.25 * s]);
-            [E.y, E.y + E.h].forEach((y) => { g.beginPath(); g.moveTo(E.x - 2 * s, y); g.lineTo(E.x + E.w + 2 * s, y); g.stroke(); });
-            g.setLineDash([]);
+            // rideaux de fond de court (vert foncé, plis)
+            [-1, 1].forEach((side) => {
+                const x0 = side < 0 ? E.x - 0.6 * s : E.x + E.w;
+                const og = g.createLinearGradient(x0 - side * 2 * s, 0, x0, 0);
+                og.addColorStop(0, "rgba(0,0,0,0)"); og.addColorStop(1, "rgba(0,0,0,0.22)");
+                const y0 = E.y - 0.4 * s, h0 = E.h + 0.8 * s;
+                g.fillStyle = og; g.fillRect(Math.min(x0, x0 - side * 2 * s), y0, 2 * s, h0);
+                g.fillStyle = "#1f3d31"; g.fillRect(x0, y0, 0.6 * s, h0);
+                for (let y = y0; y < y0 + h0; y += 0.55 * s) { g.fillStyle = "rgba(255,255,255,0.06)"; g.fillRect(x0, y, 0.6 * s, 0.18 * s); }
+            });
+            // panier de balles au fond du court
+            const bk = [-(DL / 2 + 3.4) * s, -(DW / 2 - 0.4) * s];
+            g.fillStyle = "rgba(0,0,0,0.25)"; g.beginPath(); g.arc(bk[0] + 0.15 * s, bk[1] + 0.2 * s, 0.42 * s, 0, TAU); g.fill();
+            g.strokeStyle = "#2a2f35"; g.lineWidth = 0.06 * s; g.beginPath(); g.arc(bk[0], bk[1], 0.42 * s, 0, TAU); g.stroke();
+            for (let q = 0; q < 16; q++) { const ang = R() * TAU, rr = R() * 0.32 * s; ballDot(bk[0] + Math.cos(ang) * rr, bk[1] + Math.sin(ang) * rr, 0.07 * s); }
             mask = (m) => m.fillRect(0, 0, W, H);
             labels = { main: "Court couvert · Résine", a1: "Banc des joueurs", a2: "Chaise d'arbitre" };
         } else {
@@ -311,10 +377,10 @@
         }
         // mobilier
         const benchY = (EW / 2 - 1.3) * s;
-        [-2.6, 2.6].forEach((bx) => { g.fillStyle = "rgba(0,0,0,0.3)"; g.fillRect(bx * s - 0.9 * s + sun[0] * 2, benchY + sun[1] * 2, 1.8 * s, 0.5 * s); g.fillStyle = "#eef0f2"; g.fillRect(bx * s - 0.9 * s, benchY, 1.8 * s, 0.5 * s); });
+        bench(-2.6 * s, benchY, [232, 236, 240]);
+        bench(2.6 * s, benchY, [214, 92, 74]);
         const chair = [0, -(DW / 2 + 1.9) * s];
-        shadows.forEach((v) => shadowOf(chair[0], chair[1], 0.6, 0.35, v));
-        g.fillStyle = "#e9ecef"; g.fillRect(chair[0] - 0.4 * s, chair[1] - 0.4 * s, 0.8 * s, 0.8 * s);
+        umpire(chair[0], chair[1]);
         const p1 = [-(DL / 2 + 0.8) * s, 1.6 * s], p2 = [(DL / 2 - 2.4) * s, -2.2 * s];
         player(p1[0], p1[1], [244, 244, 246], 0.15, shadows);
         player(p2[0], p2[1], [52, 66, 92], Math.PI - 0.3, shadows);
@@ -328,12 +394,30 @@
         const post = (gg) => {
             gg.save();
             if (indoor) {
-                // rampes de LED : bandes de lumière douces, sans assombrir les bords
+                // projecteurs de la halle : zones éclairées / zones plus sourdes
+                gg.globalCompositeOperation = "multiply";
+                const dim = gg.createLinearGradient(...W2(0, -EW * 0.9 * s), ...W2(0, EW * 0.9 * s));
+                dim.addColorStop(0, "rgba(150,165,185,1)"); dim.addColorStop(0.3, "rgba(255,255,255,1)"); dim.addColorStop(0.7, "rgba(255,255,255,1)"); dim.addColorStop(1, "rgba(150,165,185,1)");
+                gg.fillStyle = dim; gg.fillRect(0, 0, W, H);
+                // reflets des rampes lumineuses sur la résine satinée (traînées floues)
+                gg.globalCompositeOperation = "screen";
+                gg.filter = `blur(${Math.round(s * 0.9)}px)`;
+                for (const j of [-0.32, 0.32]) {
+                    for (const i of [-1, 1]) {
+                        const [x, y] = W2(i * 7 * s, j * DW * s);
+                        gg.save(); gg.translate(x, y); gg.rotate(rot);
+                        gg.fillStyle = "rgba(210,228,255,0.16)";
+                        gg.beginPath(); gg.ellipse(0, 0, 6 * s, 0.5 * s, 0, 0, TAU); gg.fill();
+                        gg.restore();
+                    }
+                }
+                gg.filter = "none";
                 gg.globalCompositeOperation = "soft-light";
-                for (const j of [-1, 0, 1]) {
-                    const [x0, y0] = W2(-EL / 2 * s, j * 6 * s), [x1, y1] = W2(EL / 2 * s, j * 6 * s);
-                    gg.strokeStyle = "rgba(255,252,244,0.5)"; gg.lineWidth = 5 * s; gg.lineCap = "round";
-                    gg.beginPath(); gg.moveTo(x0, y0); gg.lineTo(x1, y1); gg.stroke();
+                for (const i of [-1, 1]) {
+                    const [x, y] = W2(i * 7 * s, 0);
+                    const lg = gg.createRadialGradient(x, y, 0, x, y, 12 * s);
+                    lg.addColorStop(0, "rgba(255,253,246,0.6)"); lg.addColorStop(1, "rgba(255,253,246,0)");
+                    gg.fillStyle = lg; gg.fillRect(x - 12 * s, y - 12 * s, 24 * s, 24 * s);
                 }
             } else {
                 gg.globalCompositeOperation = "soft-light";
