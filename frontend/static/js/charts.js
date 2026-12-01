@@ -11,17 +11,17 @@
 
     const NS = "http://www.w3.org/2000/svg";
     const C = {
-        grid: "rgba(255,255,255,0.07)",
+        grid: "rgba(255,255,255,0.06)",
         axis: "rgba(255,255,255,0.18)",
         muted: "#8a8a93",
         text: "#c9c9cf",
-        surface: "#141419",
+        surface: "#101318",
     };
 
     // ---------------------------------------------------------------- helpers
     function el(tag, attrs, parent) {
         const n = document.createElementNS(NS, tag);
-        for (const k in attrs || {}) n.setAttribute(k, attrs[k]);
+        for (const k in attrs || {}) if (attrs[k] != null) n.setAttribute(k, attrs[k]);
         if (parent) parent.appendChild(n);
         return n;
     }
@@ -179,7 +179,7 @@
             // grille + axe Y
             const g = el("g", {}, svg);
             ticks.forEach((t) => {
-                el("line", { x1: m.l, x2: width - m.r, y1: y(t), y2: y(t), stroke: C.grid }, g);
+                el("line", { x1: m.l, x2: width - m.r, y1: y(t), y2: y(t), stroke: C.grid, "stroke-dasharray": "2 4" }, g);
                 const tx = el("text", { x: m.l - 8, y: y(t) + 4, "text-anchor": "end", class: "viz-tick" }, g);
                 tx.textContent = fmt(t);
             });
@@ -195,8 +195,28 @@
             if (bars.length) el("line", { x1: m.l, x2: width - m.r, y1: y(0), y2: y(0), stroke: C.axis }, g);
 
             // barres
-            const bw = Math.min(24, Math.max(2, band * 0.66));
-            if (opts.stacked !== false) {
+            const bw = Math.min(opts.capsule ? 20 : 24, Math.max(2, band * (opts.capsule ? 0.56 : 0.66)));
+            if (opts.capsule && bars.length === 1) {
+                // Barres « capsule » : rail de fond + pilule ; la barre mise en avant prend l'accent
+                const gid = "cap" + Math.random().toString(36).slice(2, 8);
+                const defs = el("defs", {}, svg);
+                const grad = el("linearGradient", { id: gid, x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+                el("stop", { offset: "0%", "stop-color": "#f4f5f7" }, grad);
+                el("stop", { offset: "100%", "stop-color": "#8d929b" }, grad);
+                const hl = opts.highlight == null ? -1 : opts.highlight;
+                const ga = gid + "a", gradA = el("linearGradient", { id: ga, x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+                el("stop", { offset: "0%", "stop-color": opts.accent || bars[0].color }, gradA);
+                el("stop", { offset: "100%", "stop-color": opts.accent || bars[0].color, "stop-opacity": "0.55" }, gradA);
+                const rad = bw / 2;
+                bars[0].values.forEach((v, i) => {
+                    const bx = x(i) - bw / 2;
+                    el("rect", { x: bx, y: m.t, width: bw, height: y(0) - m.t, rx: rad, fill: "rgba(255,255,255,0.045)" }, svg);
+                    if (!v || v <= 0) return;
+                    const hgt = Math.max(bw, y(0) - y(v));
+                    el("rect", { x: bx, y: y(0) - hgt, width: bw, height: hgt, rx: rad, fill: `url(#${i === hl ? ga : gid})`, class: "viz-bar" }, svg);
+                    if (opts.valueLabels && n <= 16) el("text", { x: x(i), y: y(0) - hgt - 7, "text-anchor": "middle", class: "viz-value" }, svg).textContent = opts.valueLabels(v);
+                });
+            } else if (opts.stacked !== false) {
                 for (let i = 0; i < n; i++) {
                     let acc = 0;
                     const present = bars.filter((b) => (b.values[i] || 0) > 0);
@@ -205,7 +225,7 @@
                         const y0 = y(acc), y1 = y(acc + v);
                         const gap = k > 0 ? 1 : 0; // 2px d'écart au total (1px de chaque côté)
                         const h = Math.max(0, y0 - y1 - gap - (k < present.length - 1 ? 1 : 0));
-                        el("path", { d: barPath(x(i) - bw / 2, y1 + (k < present.length - 1 ? 1 : 0), bw, h, 4, k === present.length - 1), fill: b.color, class: "viz-bar" }, svg);
+                        el("path", { d: barPath(x(i) - bw / 2, y1 + (k < present.length - 1 ? 1 : 0), bw, h, opts.capsule ? bw / 2 : 4, k === present.length - 1), fill: b.color, class: "viz-bar" }, svg);
                         acc += v;
                     });
                 }
@@ -216,9 +236,9 @@
                     if (!v) return;
                     const bx = x(i) - (sub * nb) / 2 + k * sub + (nb > 1 ? 1 : 0);
                     const bwk = Math.max(1, sub - (nb > 1 ? 2 : 0));
-                    if (v > 0) el("path", { d: barPath(bx, y(v), bwk, y(0) - y(v), sub > 6 ? 4 : 0, true), fill: b.color, class: "viz-bar" }, svg);
-                    if (opts.valueLabels && n * nb <= 16) el("text", { x: bx + bwk / 2, y: (v > 0 ? y(v) : y(0)) - 6, "text-anchor": "middle", class: "viz-value" }, svg).textContent = opts.valueLabels(v);
+                    if (v > 0) el("path", { d: barPath(bx, y(v), bwk, y(0) - y(v), sub > 6 ? Math.min(bwk / 2, 8) : 0, true), fill: b.color, class: "viz-bar" }, svg);
                     else el("path", { d: barPath(bx, y(0), bwk, y(v) - y(0), 0, false), fill: b.color, class: "viz-bar" }, svg);
+                    if (opts.valueLabels && n * nb <= 16) el("text", { x: bx + bwk / 2, y: (v > 0 ? y(v) : y(0)) - 6, "text-anchor": "middle", class: "viz-value" }, svg).textContent = opts.valueLabels(v);
                 }));
             }
 
@@ -240,7 +260,7 @@
                     d += (pen ? "L" : "M") + x(i).toFixed(1) + "," + y(v).toFixed(1);
                     pen = true;
                 });
-                if (!l.noPath) el("path", { d, fill: "none", stroke: l.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round", "stroke-dasharray": l.dashed ? "5 4" : "none" }, svg);
+                if (!l.noPath) el("path", { d, fill: "none", stroke: l.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round", "stroke-dasharray": l.dashed ? "5 4" : "none", class: l.glow ? "viz-line-glow" : null, style: `color:${l.color}` }, svg);
                 if (l.dots) {
                     l.values.forEach((v, i) => {
                         if (v == null || !isFinite(v)) return;
@@ -317,7 +337,7 @@
             const Y = (v) => { const f = (v - y0) / (y1 - y0); return m.t + (opts.invertY ? f : 1 - f) * ih; };
 
             yT.forEach((t) => {
-                el("line", { x1: m.l, x2: width - m.r, y1: Y(t), y2: Y(t), stroke: C.grid }, svg);
+                el("line", { x1: m.l, x2: width - m.r, y1: Y(t), y2: Y(t), stroke: C.grid, "stroke-dasharray": "2 4" }, svg);
                 el("text", { x: m.l - 8, y: Y(t) + 4, "text-anchor": "end", class: "viz-tick" }, svg).textContent = yf(t);
             });
             xT.forEach((t) => {
@@ -532,11 +552,85 @@
             const Y = (val) => 4 + (1 - (val - min) / (max - min || 1)) * (height - 8);
             let d = "";
             values.forEach((val, i) => { if (val != null) d += (d ? "L" : "M") + X(i) + "," + Y(val); });
-            el("path", { d, fill: "none", stroke: color, "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round" }, svg);
-            el("circle", { cx: X(values.length - 1), cy: Y(values[values.length - 1]), r: 3, fill: color }, svg);
+            // Aire en dégradé sous la courbe
+            const gid = "sp" + Math.random().toString(36).slice(2, 8);
+            const grad = el("linearGradient", { id: gid, x1: 0, y1: 0, x2: 0, y2: 1 }, el("defs", {}, svg));
+            el("stop", { offset: "0%", "stop-color": color, "stop-opacity": "0.28" }, grad);
+            el("stop", { offset: "100%", "stop-color": color, "stop-opacity": "0" }, grad);
+            el("path", { d: d + `L${X(values.length - 1)},${height}L${X(0)},${height}Z`, fill: `url(#${gid})` }, svg);
+            el("path", { d, fill: "none", stroke: color, "stroke-width": 1.75, "stroke-linecap": "round", "stroke-linejoin": "round", class: "viz-line-glow", style: `color:${color}` }, svg);
+            el("circle", { cx: X(values.length - 1), cy: Y(values[values.length - 1]), r: 3.5, fill: "#fff", stroke: color, "stroke-width": 2 }, svg);
         };
         mount(container, draw);
     }
 
-    global.AltarunCharts = { bandChart, scatter, matrix, calendar, hstack, hbars, sparkline, showTip, hideTip };
+    // =====================================================================
+    // 7. Jauge demi-cercle graduée (tuiles KPI)
+    // =====================================================================
+    /** opts = { value, min, max, format, caption, color, zone: [from, to] } */
+    function gauge(container, opts) {
+        const draw = () => {
+            const { svg, width } = svgRoot(container, 92, 120);
+            svg.classList.add("viz-gauge");
+            const cx = width / 2, cy = 82, r = Math.min(width / 2 - 16, 66);
+            const t = (v) => Math.PI + ((Math.max(opts.min, Math.min(opts.max, v)) - opts.min) / (opts.max - opts.min)) * Math.PI;
+            const pt = (a, rr) => [cx + Math.cos(a) * rr, cy + Math.sin(a) * rr];
+            const arc = (a0, a1, rr) => { const [x0, y0] = pt(a0, rr), [x1, y1] = pt(a1, rr); return `M${x0},${y0}A${rr},${rr} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${x1},${y1}`; };
+            for (let k = 0; k <= 40; k++) {
+                const a = Math.PI + (k / 40) * Math.PI, major = k % 10 === 0;
+                const [x0, y0] = pt(a, r + 7), [x1, y1] = pt(a, r + (major ? 13 : 10));
+                el("line", { x1: x0, y1: y0, x2: x1, y2: y1, stroke: major ? "rgba(255,255,255,0.35)" : "rgba(255,255,255,0.14)", "stroke-width": 1 }, svg);
+            }
+            el("path", { d: arc(Math.PI, 2 * Math.PI, r), fill: "none", stroke: "rgba(255,255,255,0.08)", "stroke-width": 6, "stroke-linecap": "round" }, svg);
+            if (opts.zone) el("path", { d: arc(t(opts.zone[0]), t(opts.zone[1]), r - 9), fill: "none", stroke: "rgba(255,255,255,0.22)", "stroke-width": 2, "stroke-linecap": "round" }, svg);
+            const a1 = t(opts.value);
+            if (a1 > Math.PI + 0.01) el("path", { d: arc(Math.PI, a1, r), fill: "none", stroke: opts.color, "stroke-width": 6, "stroke-linecap": "round", class: "viz-line-glow", style: `color:${opts.color}` }, svg);
+            const [kx, ky] = pt(a1, r);
+            el("circle", { cx: kx, cy: ky, r: 5, fill: "#fff", stroke: opts.color, "stroke-width": 2 }, svg);
+            el("text", { x: cx, y: cy - 12, "text-anchor": "middle", class: "viz-gauge-value", "font-size": 26 }, svg).textContent = opts.format(opts.value);
+            if (opts.caption) el("text", { x: cx, y: cy + 4, "text-anchor": "middle", class: "viz-gauge-caption" }, svg).textContent = opts.caption;
+        };
+        mount(container, draw);
+    }
+
+    // =====================================================================
+    // 8. Anneaux concentriques (répartition)
+    // =====================================================================
+    /** opts = { items: [{ label, value, color, note }], centerValue, centerLabel, format } */
+    function rings(container, opts) {
+        container.replaceChildren();
+        container.classList.add("viz-rings");
+        const total = opts.items.reduce((a, b) => a + b.value, 0) || 1;
+        const size = 196, c = size / 2, sw = 7, gap = 10;
+        const svg = el("svg", { width: size, height: size, viewBox: `0 0 ${size} ${size}` }, container);
+        opts.items.forEach((it, i) => {
+            const r = c - 8 - i * gap;
+            if (r < 30) return;
+            const span = 1.62 * Math.PI, a0 = 0.69 * Math.PI;
+            const arc = (a, b) => { const p = (ang) => [c + Math.cos(ang) * r, c + Math.sin(ang) * r]; const [x0, y0] = p(a), [x1, y1] = p(b); return `M${x0},${y0}A${r},${r} 0 ${b - a > Math.PI ? 1 : 0} 1 ${x1},${y1}`; };
+            el("path", { d: arc(a0, a0 + span), fill: "none", stroke: "rgba(255,255,255,0.06)", "stroke-width": sw, "stroke-linecap": "round" }, svg);
+            const share = Math.max(0.02, it.value / total);
+            const p = el("path", { d: arc(a0, a0 + span * share), fill: "none", stroke: it.color, "stroke-width": sw, "stroke-linecap": "round" }, svg);
+            p.addEventListener("pointermove", (evt) => showTip(evt, it.label, [{ value: (share * 100).toFixed(0) + " %", label: it.note || "", color: it.color }]));
+            p.addEventListener("pointerleave", hideTip);
+        });
+        el("text", { x: c, y: c + 4, "text-anchor": "middle", class: "viz-gauge-value", "font-size": 24 }, svg).textContent = opts.centerValue;
+        el("text", { x: c, y: c + 20, "text-anchor": "middle", class: "viz-gauge-caption" }, svg).textContent = opts.centerLabel;
+        const legend = document.createElement("div");
+        legend.className = "viz-rings-legend";
+        opts.items.forEach((it) => {
+            const row = document.createElement("div");
+            row.className = "viz-rings-item";
+            const dot = document.createElement("i"); dot.style.background = it.color;
+            const lab = document.createElement("span"); lab.textContent = it.label;
+            const val = document.createElement("strong"); val.textContent = Math.round((it.value / total) * 100) + " %";
+            if (it.note) { const sm = document.createElement("small"); sm.textContent = it.note; val.appendChild(sm); }
+            row.append(dot, lab, val);
+            legend.appendChild(row);
+        });
+        container.appendChild(legend);
+        return { table: { head: ["", "Part", ""], rows: opts.items.map((it) => [it.label, Math.round((it.value / total) * 100) + " %", it.note || ""]) } };
+    }
+
+    global.AltarunCharts = { bandChart, scatter, matrix, calendar, hstack, hbars, sparkline, gauge, rings, showTip, hideTip };
 })(window);

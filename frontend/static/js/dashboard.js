@@ -20,14 +20,18 @@
         { weeks: 52, label: "12 mois" },
     ];
     const ZONES = [
-        { name: "Z1 Récup", color: "#184f95" },
-        { name: "Z2 Endurance", color: "#256abf" },
-        { name: "Z3 Tempo", color: "#3987e5" },
-        { name: "Z4 Seuil", color: "#6da7ec", ink: "#0b0b0b" },
-        { name: "Z5 VO2max", color: "#b7d3f6", ink: "#0b0b0b" },
+        // Rampe monochrome (thème Glass) : plus l'intensité monte, plus la barre est claire
+        { name: "Z1 Récup", color: "rgba(255,255,255,0.10)" },
+        { name: "Z2 Endurance", color: "rgba(255,255,255,0.22)" },
+        { name: "Z3 Tempo", color: "rgba(255,255,255,0.40)" },
+        { name: "Z4 Seuil", color: "rgba(255,255,255,0.66)", ink: "#0b0b0b" },
+        { name: "Z5 VO2max", color: "rgba(255,255,255,0.92)", ink: "#0b0b0b" },
     ];
-    const SEQ = ["#1b2333", "#184f95", "#256abf", "#3987e5", "#6da7ec", "#9ec5f4"];
+    const SEQ = ["rgba(255,255,255,0.045)", "rgba(255,255,255,0.13)", "rgba(255,255,255,0.24)", "rgba(255,255,255,0.40)", "rgba(255,255,255,0.62)", "rgba(255,255,255,0.86)"];
     const NEUTRAL_LINE = "#e8e8ec";
+    // Accent de l'interface selon le sport sélectionné (thème Glass)
+    const ACCENTS = { all: "#ff8a4c", Run: "#ff8a4c", Swim: "#5ab0f5", Tennis: "#e8b84a", RockClimbing: "#b3a6f7", Golf: "#58cf9a" };
+    const accent = () => ACCENTS[state.sport] || ACCENTS.all;
     const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
     const DOW = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
     const RUN_TYPES = { easy: "Footing", long: "Sortie longue", intervals: "Fractionné", tempo: "Tempo", race: "Compétition" };
@@ -90,13 +94,11 @@
         return SEQ[i];
     };
     const divColor = (r) => {
-        // Divergent bleu <-> rouge, gris au centre (|r| < 0,1)
+        // Divergent froid <-> chaud, neutre au centre (|r| < 0,1)
         const a = Math.abs(r);
-        if (a < 0.1) return "#383835";
-        const pos = ["#1c3a63", "#256abf", "#3987e5", "#6da7ec"];
-        const neg = ["#5a2626", "#a83c3c", "#d65555", "#e88a8a"];
-        const i = Math.min(3, Math.floor(a / 0.2));
-        return r > 0 ? pos[i] : neg[i];
+        if (a < 0.1) return "rgba(255,255,255,0.05)";
+        const alpha = [0.2, 0.38, 0.6, 0.85][Math.min(3, Math.floor(a / 0.2))];
+        return r > 0 ? `rgba(156,196,255,${alpha})` : `rgba(255,154,138,${alpha})`;
     };
     const shortDate = (d) => `${d.getDate()} ${MONTHS[d.getMonth()]}`;
     const monthTick = (t) => { const d = new Date(t); return `${MONTHS[d.getMonth()]}${d.getMonth() === 0 ? " " + String(d.getFullYear()).slice(2) : ""}`; };
@@ -164,13 +166,15 @@
 
     function tile(t) {
         const sp = h("div", { class: "dash-spark" });
+        const gauge = t.gauge ? h("div", { class: "dash-gauge" }) : null;
         const node = h("article", { class: "dash-tile" },
             h("div", { class: "dash-tile-label" }, t.label, t.hint ? h("span", { class: "dash-hint", title: t.hint, tabindex: 0 }, "?") : null),
-            h("div", { class: "dash-tile-value" }, t.value, t.unit ? h("span", { class: "dash-tile-unit" }, t.unit) : null),
+            gauge || h("div", { class: "dash-tile-value" }, t.value, t.unit ? h("span", { class: "dash-tile-unit" }, t.unit) : null),
             t.status ? statusBadge(t.status) : deltaChip(t.delta),
             t.sub ? h("div", { class: "dash-tile-sub" }, t.sub) : null,
             t.spark ? sp : null);
         if (t.spark) requestAnimationFrame(() => V.sparkline(sp, t.spark.values, t.spark.color));
+        if (gauge) requestAnimationFrame(() => V.gauge(gauge, { color: accent(), ...t.gauge }));
         return node;
     }
 
@@ -260,31 +264,33 @@
             tile({
                 label: "Volume d'entraînement", value: F.fr(hours / weeks, 1), unit: "h / sem.",
                 delta: prev && { value: pct(hours, M.sum(prev, (a) => a.hours)), unit: " %", goodWhenUp: true },
-                sub: `${F.fr(hours, 0)} h sur la période · 5 sports`, spark: { values: weeklyHours, color: NEUTRAL_LINE },
+                sub: `${F.fr(hours, 0)} h sur la période · 5 sports`, spark: { values: weeklyHours, color: accent() },
             }),
             tile({
                 label: "Séances", value: F.fr(cur.length), unit: "",
                 delta: prev && { value: pct(cur.length, prev.length), unit: " %", goodWhenUp: true },
-                sub: `${F.fr(cur.length / weeks, 1)} séances / semaine`, spark: { values: weeklyCount, color: NEUTRAL_LINE },
+                sub: `${F.fr(cur.length / weeks, 1)} séances / semaine`, spark: { values: weeklyCount, color: accent() },
             }),
             tile({
                 label: "Charge hebdo (TRIMP)", value: F.fr(loadW), unit: "",
                 hint: "TRIMP de Banister : durée × intensité cardiaque pondérée. Unité commune à tous les sports.",
                 delta: prev && { value: pct(loadW, M.sum(prev, (a) => a.load) / weeks), unit: " %", goodWhenUp: null },
                 sub: `Course ${F.fr((100 * M.sum(cur.filter((a) => a.sport_type === "Run"), (a) => a.load)) / (M.sum(cur, (a) => a.load) || 1))} % de la charge`,
-                spark: { values: bucketSeries(cur, wbks, "week", (a) => a.load), color: NEUTRAL_LINE },
+                spark: { values: bucketSeries(cur, wbks, "week", (a) => a.load), color: accent() },
             }),
             tile({
                 label: "Forme du jour (TSB)", value: F.signed(today.tsb, 0), unit: "",
                 hint: "Fraîcheur = forme de fond (CTL, 42 j) − fatigue (ATL, 7 j).",
                 status: M.tsbStatus(today.tsb),
+                gauge: { value: today.tsb, min: -40, max: 25, zone: [-10, 5], format: (v) => F.signed(v, 0), caption: "fraîcheur" },
                 sub: `Forme de fond ${F.fr(today.ctl)} · Fatigue ${F.fr(today.atl)}`,
             }),
             tile({
                 label: "Ratio aigu / chronique", value: F.fr(today.acwr, 2), unit: "",
                 hint: "ACWR (Gabbett) : charge moyenne 7 j / 28 j. Zone sûre de 0,8 à 1,3 ; > 1,5 = risque de blessure accru.",
                 status: M.acwrStatus(today.acwr),
-                sub: "Charge 7 j vs 28 j · zone sûre 0,8 à 1,3",
+                gauge: { value: today.acwr, min: 0.4, max: 2, zone: [0.8, 1.3], format: (v) => F.fr(v, 2), caption: "7 j / 28 j" },
+                sub: "Zone sûre de 0,8 à 1,3",
             }),
             tile({
                 label: "Régularité", value: F.fr(regular * 100), unit: "%",
@@ -307,7 +313,7 @@
             c.setLegend([...M.SPORTS.map((s) => ({ name: s.label, color: s.color })), { name: "Moyenne mobile 4 sem.", color: NEUTRAL_LINE, line: true }]);
             c.setTable(V.bandChart(c.body, {
                 labels: bucketLabels(wbks, "week"), tipLabels: bucketTips(wbks, "week"),
-                bars, lines: [{ name: "Moyenne mobile 4 sem.", color: NEUTRAL_LINE, values: roll }],
+                bars, capsule: true, lines: [{ name: "Moyenne mobile 4 sem.", color: NEUTRAL_LINE, values: roll, glow: true }],
                 yFormat: (v) => F.fr(v, v % 1 ? 1 : 0) + " h", height: 260,
             }));
             void total;
@@ -358,7 +364,12 @@
                 const hh = M.sum(a, (x) => x.hours);
                 return { label: s.label, value: hh, color: s.color, note: `${F.fr((100 * hh) / (hours || 1))} % · ${a.length} séance${a.length > 1 ? "s" : ""}` };
             });
-            c.setTable(V.hbars(c.body, { rows, format: (v) => F.fr(v, 0) + " h", labelWidth: 74, valueWidth: 175 }));
+            const ringHost = h("div", {});
+            c.body.append(ringHost);
+            c.setTable(V.rings(ringHost, {
+                items: rows.map((r) => ({ label: r.label, value: r.value, color: r.color, note: `${F.fr(r.value, 0)} h` })),
+                centerValue: `${F.fr(hours, 0)} h`, centerLabel: "au total",
+            }));
             const loadRows = M.SPORTS.map((s) => ({ s, l: M.sum(cur.filter((x) => x.sport_type === s.key), (x) => x.load) }));
             const totalLoad = M.sum(loadRows, (r) => r.l) || 1;
             const ratio = loadRows.map((r) => ({ ...r, share: r.l / totalLoad, hshare: M.sum(cur.filter((x) => x.sport_type === r.s.key), (x) => x.hours) / (hours || 1) }));
@@ -455,7 +466,7 @@
         const addBtn = h("button", { type: "button", class: "dash-btn primary small", onclick: () => openStudio(null) }, "+ Nouvelle analyse");
         c.root.querySelector(".dash-card-head").append(h("div", { class: "dash-head-actions" }, restore, addBtn));
         const cards = items.map(({ p, i }) => S.renderInsightCard(p, ctx.cur, ctx, h, {
-            color: "#3987e5",
+            color: accent(),
             actions: h("div", { class: "dash-insight-actions" },
                 h("button", { type: "button", class: "dash-icon-btn", title: "Modifier dans le Studio", "aria-label": `Modifier ${p.title}`, onclick: () => openStudio(i) }, "✎"),
                 h("button", { type: "button", class: "dash-icon-btn", title: "Retirer du dashboard", "aria-label": `Retirer ${p.title}`, onclick: () => { state.pins.splice(i, 1); savePins(); update(); } }, "×")),
@@ -484,14 +495,15 @@
         const c = card(ctx.grain === "week" ? `Volume hebdomadaire · ${s.label}` : `Volume quotidien · ${s.label}`,
             `${isKm ? "Kilomètres" : "Heures"} par ${ctx.grain === "week" ? "semaine" : "jour"}${roll ? " · moyenne mobile 4 sem." : ""}`, { span: opts.span || 8 });
         grid.append(c.root);
-        const legend = [{ name: s.label, color: s.color }];
-        if (roll) legend.push({ name: "Moyenne mobile 4 sem.", color: NEUTRAL_LINE, line: true });
+        const legend = [{ name: s.label, color: "#c9ccd2" }, { name: "Dernière semaine", color: accent() }];
+        if (roll) legend.push({ name: "Moyenne mobile 4 sem.", color: accent(), line: true });
         if (ctx.grain === "week") legend.push({ name: s.targetLabel, color: NEUTRAL_LINE, line: true, dashed: true });
         c.setLegend(legend);
         c.setTable(V.bandChart(c.body, {
             labels: bucketLabels(ctx.bks, ctx.grain), tipLabels: bucketTips(ctx.bks, ctx.grain),
             bars: [{ name: s.label, color: s.color, values: vals }],
-            lines: roll ? [{ name: "Moyenne mobile 4 sem.", color: NEUTRAL_LINE, values: roll }] : [],
+            capsule: true, highlight: vals.length - 1, accent: accent(),
+            lines: roll ? [{ name: "Moyenne mobile 4 sem.", color: accent(), values: roll, glow: true }] : [],
             refs: ctx.grain === "week" ? [{ value: isKm ? s.target : s.target, label: s.targetLabel }] : [],
             yFormat: (v) => F.fr(v, isKm || v % 1 === 0 ? 0 : 1) + unit, height: 250,
         }));
@@ -913,10 +925,48 @@
         if (tiles) tiles.after(grid); else body.prepend(grid);
     }
 
+    /** En-tête « héros » : salut, pilules de contexte et tracé de la dernière sortie longue. */
+    function renderHero(ctx) {
+        const host = document.getElementById("hero-pills");
+        if (!host) return;
+        const prof = P.get();
+        const raceDate = P.raceDate(prof);
+        const today = M.addDays(DATA.last, 1);
+        const days = Math.round((raceDate - today) / M.DAY);
+        const pm = M.pmc(M.dailyLoad(DATA.acts, DATA.first, DATA.last));
+        const tsb = pm[pm.length - 1].tsb;
+        const sync = DATA.meta.generated_at ? new Date(DATA.meta.generated_at) : null;
+        const goalsBtn = h("button", { type: "button", class: "pill", onclick: (e) => P.openEditor({ focus: "targets", returnFocus: e.currentTarget }) }, "Mes objectifs");
+        host.replaceChildren(
+            h("span", { class: "pill" }, h("span", { class: "dot" }), h("b", {}, prof.race.name), days >= 0 ? `J-${days}` : "passé"),
+            h("span", { class: "pill" }, "Forme", h("b", {}, `${M.tsbStatus(tsb).label} · ${F.signed(tsb)}`)),
+            sync ? h("span", { class: "pill" }, "Synchronisé", h("b", {}, sync.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + " · " + sync.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }))) : null,
+            goalsBtn);
+        // Tracé : dernière sortie longue
+        const B = window.AltarunBackdrop;
+        if (B) {
+            const long = DATA.acts.filter((a) => a.sport_type === "Run" && a.workout_type === "long").slice(-1)[0];
+            if (long) {
+                B.setRoute({
+                    name: long.name, distance: `${F.fr(long.distance_km, 1)} km`,
+                    pace10: `${F.pace(long.avg_pace_s_per_km - 6)}/km`, climb: `${F.fr(long.elevation_gain_m)} m D+`,
+                });
+            }
+        }
+        void ctx;
+    }
+
+    function applyAccent() {
+        document.documentElement.style.setProperty("--accent", accent());
+        if (window.AltarunBackdrop) window.AltarunBackdrop.setAccent(accent());
+    }
+
     function update() {
         syncUrl();
         V.hideTip();
+        applyAccent();
         const ctx = context();
+        renderHero(ctx);
         renderViews(document.getElementById("dash-views"));
         renderToolbar(document.getElementById("dash-toolbar"));
         renderMeta(document.getElementById("dash-meta"), ctx);
@@ -949,11 +999,7 @@
         if (p.get("vue") === "studio") state.view = "studio";
         try {
             const payload = window.ALTARUN_DATA || (await (await fetch(root.dataset.source, { credentials: "same-origin" })).json());
-            // Accès au profil sportif depuis l'en-tête de page
-            const head = document.querySelector(".page-head");
-            if (head && !head.querySelector(".dash-goals")) {
-                head.append(h("button", { type: "button", class: "dash-btn dash-goals", title: "Objectifs hebdomadaires, objectif de course, FC", onclick: (e) => P.openEditor({ focus: "targets", returnFocus: e.currentTarget }) }, "Mes objectifs"));
-            }
+            if (window.AltarunBackdrop) window.AltarunBackdrop.init();
             PAYLOAD = payload;
             loadData();
             P.onChange(() => { loadData(); update(); });

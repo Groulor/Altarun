@@ -7,6 +7,10 @@
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='images/Logo.svg') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/profile.css') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&display=swap">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/glass.css') }}">
 </head>
 <body>
     <div class="app-container">
@@ -83,12 +87,13 @@
         <!-- Main Content -->
         <main class="main-content">
             <div class="content-wrapper wide">
-                <div class="page-head">
-                    <div>
-                        <h1 class="page-title">Dashboard</h1>
-                        <p class="page-kicker">Bonjour {{ first_name or current_user.id }}, voici le suivi de tes métriques d'entraînement.</p>
-                    </div>
-                </div>
+                <!-- En-tête : salut + pilules de contexte (remplies par dashboard.js) -->
+                <section class="hero">
+                    <p class="hero-kicker">Altarun · Training OS</p>
+                    <h1 class="hero-title">Bonjour <em>{{ first_name or current_user.id }}.</em></h1>
+                    <p class="hero-sub">Voici le suivi de tes métriques d'entraînement.</p>
+                    <div class="hero-pills" id="hero-pills"></div>
+                </section>
 
                 {% if not is_strava_connected %}
                 <div class="strava-banner">
@@ -114,6 +119,7 @@
     <script src="{{ url_for('static', filename='js/profile.js') }}"></script>
     <script src="{{ url_for('static', filename='js/metrics.js') }}"></script>
     <script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/backdrop.js') }}"></script>
     <script src="{{ url_for('static', filename='js/studio.js') }}"></script>
     <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
     <script>

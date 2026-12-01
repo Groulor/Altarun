@@ -20,7 +20,7 @@
         updatedAt: "2026-09-02",
         hrMax: 192,
         hrRest: 50,
-        targets: { Run: 65, Tennis: 7, Swim: 1, Golf: 2, RockClimbing: 1 },
+        targets: { Run: 50, Tennis: 7, Swim: 1, Golf: 2, RockClimbing: 1 },
         race: { name: "Semi-marathon", date: "2026-10-18", distanceKm: 21.0975, targetSec: 86 * 60 },
         golf: { rating: 71.2, slope: 128 },
     };
