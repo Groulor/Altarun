@@ -267,8 +267,8 @@
         if (indoor) {
             // ---- Halle couverte : sol clair, rideaux blancs, lumière homogène
             // résine acrylique : vert tout autour, bleu dans le court, aspect satiné
-            surfaceFill(-6000, -6000, 12000, 12000, [52, 122, 92], 0.35);
-            surfaceFill(-DL / 2 * s, -DW / 2 * s, DL * s, DW * s, [44, 112, 176], 0.35);
+            surfaceFill(-6000, -6000, 12000, 12000, [74, 156, 116], 0.3);
+            surfaceFill(-DL / 2 * s, -DW / 2 * s, DL * s, DW * s, [62, 140, 210], 0.3);
             const sheen = g.createLinearGradient(E.x, E.y, E.x + E.w, E.y + E.h);
             sheen.addColorStop(0, "rgba(255,255,255,0.08)"); sheen.addColorStop(0.5, "rgba(255,255,255,0)"); sheen.addColorStop(1, "rgba(255,255,255,0.05)");
             g.fillStyle = sheen; g.fillRect(-60 * s, -40 * s, 120 * s, 80 * s);
@@ -332,7 +332,7 @@
                 gg.globalCompositeOperation = "soft-light";
                 for (const j of [-1, 0, 1]) {
                     const [x0, y0] = W2(-EL / 2 * s, j * 6 * s), [x1, y1] = W2(EL / 2 * s, j * 6 * s);
-                    gg.strokeStyle = "rgba(255,250,236,0.4)"; gg.lineWidth = 4.5 * s; gg.lineCap = "round";
+                    gg.strokeStyle = "rgba(255,252,244,0.5)"; gg.lineWidth = 5 * s; gg.lineCap = "round";
                     gg.beginPath(); gg.moveTo(x0, y0); gg.lineTo(x1, y1); gg.stroke();
                 }
             } else {

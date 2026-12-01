@@ -427,6 +427,7 @@
     function fxSetup() {
         // pas de pluie, de neige ni de feuilles dans un lieu couvert (piscine, halle, salle de bloc)
         const kind = theme && theme.particles && !(sceneGeo && sceneGeo.indoor) ? theme.particles : null;
+        if (host) host.classList.toggle("scene-indoor", !!(sceneGeo && sceneGeo.indoor));
         if (!fxCv) return;
         const a = (fxArea && fxArea()) || null;
         // Même zone, même météo : on laisse l'animation continuer sans à-coup

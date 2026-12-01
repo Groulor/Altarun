@@ -575,3 +575,5 @@ body.framed .viz-tooltip { font-size: 12px; }
 .map-pin.flat { transform: translate(-50%, -50%); }
 .map-pin.flat i, .map-pin.flat::after { display: none; }
 .map-pin.flat .map-pin-tag em { display: none; }
+/* Lieux couverts (salle, piscine) : voile du fond allégé, l'éclairage intérieur reste lumineux */
+.app.scene-indoor .map-shade { opacity: 0.55; transition: opacity 0.3s; }
