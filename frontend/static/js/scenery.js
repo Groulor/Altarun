@@ -198,7 +198,8 @@
         const C = indoor ? [a.x + a.w * 0.62, a.y + a.h * k.cy] : [a.x + (EL / 2 + 2) * s + a.w * 0.02, a.y + a.h * k.cy];
         const W2 = toWorld(C[0], C[1], rot);
         const lw = Math.max(1.3, 0.06 * s);
-        const clayHi = mix(sc.clay, [255, 228, 200], 0.16), clayLo = shade(sc.clay, 0.86);
+        const clayBase = indoor ? [214, 110, 62] : sc.clay;
+        const clayHi = mix(clayBase, [255, 228, 200], 0.16), clayLo = shade(clayBase, 0.86);
         const sun = indoor ? [0, 0] : [5.2, 2.4]; // ombre portée (m) : soleil bas à l'ouest-nord-ouest
         // dehors : une ombre longue ; dans la halle : quatre ombres courtes (éclairage zénithal)
         const shadows = indoor ? [[0.45, 0.45], [-0.45, 0.45], [0.45, -0.45], [-0.45, -0.45]] : [sun];
@@ -265,10 +266,17 @@
         const ap = 2 * s;
         if (indoor) {
             // ---- Halle couverte : sol clair, rideaux blancs, lumière homogène
-            surfaceFill(-6000, -6000, 12000, 12000, sc.concrete, 0.7);
-            g.strokeStyle = "rgba(0,0,0,0.05)"; g.lineWidth = 1;
-            for (let x = -60 * s; x < 60 * s; x += 0.6 * s) { g.beginPath(); g.moveTo(x, -40 * s); g.lineTo(x, 40 * s); g.stroke(); }
-            surfaceFill(E.x, E.y, E.w, E.h, sc.clay, 1.1); clayWear();
+            // parquet clair de la halle (lames chaudes), terre battue vive
+            surfaceFill(-6000, -6000, 12000, 12000, [228, 206, 172], 0.5);
+            const RW = rand(5);
+            for (let y = -40 * s; y < 40 * s; y += 0.22 * s) {
+                for (let x = -60 * s + RW() * 2 * s; x < 60 * s; x += (1.6 + RW() * 1.6) * s) {
+                    g.fillStyle = `rgba(${RW() < 0.5 ? "255,240,220" : "150,104,60"},${0.05 + RW() * 0.08})`;
+                    g.fillRect(x, y, (1.6 + RW()) * s, 0.22 * s);
+                }
+                g.fillStyle = "rgba(120,80,40,0.12)"; g.fillRect(-60 * s, y, 120 * s, 0.02 * s + 0.5);
+            }
+            surfaceFill(E.x, E.y, E.w, E.h, [214, 110, 62], 1.1); clayWear();
             courtLines(); net();
             // rideaux de fond de court (toile claire, plis)
             [-1, 1].forEach((side) => {
@@ -320,7 +328,7 @@
                 gg.globalCompositeOperation = "soft-light";
                 for (const j of [-1, 0, 1]) {
                     const [x0, y0] = W2(-EL / 2 * s, j * 6 * s), [x1, y1] = W2(EL / 2 * s, j * 6 * s);
-                    gg.strokeStyle = "rgba(255,255,255,0.22)"; gg.lineWidth = 4 * s; gg.lineCap = "round";
+                    gg.strokeStyle = "rgba(255,250,236,0.4)"; gg.lineWidth = 4.5 * s; gg.lineCap = "round";
                     gg.beginPath(); gg.moveTo(x0, y0); gg.lineTo(x1, y1); gg.stroke();
                 }
             } else {
