@@ -14,7 +14,9 @@
     let host, terrainCv, overlayCv, pinsLayer;
     let field = null;            // { w, h, shade, forest, tree, water, contour }
     let theme = null;            // palette du thème courant
-    let scene = { route: null, venue: null };
+    let scene = { route: null, venue: null, kind: "trail" };
+    let sceneGeo = null, paintedKey = null;
+    const paintCache = new Map(); // décors déjà peints (changement de sport instantané)
     let area = null;
     let lastPts = null, lastFocus = null;
     const seed = 11;
@@ -81,8 +83,39 @@
     // ---------------------------------------------------------------- couleurs
     const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
+    const SC = () => global.AltarunScenery;
+    function sceneKind() { return SC() && SC().KINDS.includes(scene.kind) ? scene.kind : "trail"; }
+    function paintKey() {
+        const a = currentArea();
+        return [sceneKind(), theme && theme.label, field.W, field.H, Math.round(a.x), Math.round(a.y), Math.round(a.w), Math.round(a.h)].join("|");
+    }
+    /** Repeint le fond seulement si le décor, l'ambiance, la taille ou la zone ont changé. */
+    function ensurePainted() {
+        if (!field || !theme) return;
+        const key = paintKey();
+        if (key === paintedKey) return;
+        const hit = paintCache.get(key);
+        if (hit) {
+            terrainCv.width = hit.cv.width; terrainCv.height = hit.cv.height;
+            terrainCv.style.width = field.W + "px"; terrainCv.style.height = field.H + "px";
+            terrainCv.getContext("2d").drawImage(hit.cv, 0, 0);
+            sceneGeo = hit.geo; paintedKey = key;
+            return;
+        }
+        paintTerrain();
+        paintedKey = key;
+        const copy = document.createElement("canvas");
+        copy.width = terrainCv.width; copy.height = terrainCv.height;
+        copy.getContext("2d").drawImage(terrainCv, 0, 0);
+        paintCache.set(key, { cv: copy, geo: sceneGeo });
+        if (paintCache.size > 10) paintCache.delete(paintCache.keys().next().value);
+    }
+
     function paintTerrain() {
         if (!field || !theme) return;
+        const kind = sceneKind();
+        if (kind !== "trail") return paintScenery(kind);
+        sceneGeo = null;
         const { w, h, shade, forest, tree, water, contour, height } = field;
         const T = theme.terrain;
         const off = document.createElement("canvas");
@@ -119,6 +152,43 @@
         const mask = pathMask(W, H);
         drawTrees(g, W, H, mask);
         drawPaths(g, W, H);
+    }
+
+    /** Décor d'un sport (golf, tennis, piscine, bloc) : pelouse ombrée, décor, arbres autour. */
+    function paintScenery(kind) {
+        const { w, h, shade, tree } = field;
+        const sc = theme.scenery;
+        const lo = sc.grass.map((x) => x * 0.72), hi = sc.grassHi;
+        const off = document.createElement("canvas");
+        off.width = w; off.height = h;
+        const ctx = off.getContext("2d");
+        const img = ctx.createImageData(w, h);
+        const d = img.data;
+        for (let idx = 0; idx < w * h; idx++) {
+            let c = mix(lo, hi, Math.pow(shade[idx], 1.3));
+            c = mix(c, lo, (tree[idx] - 0.5) * 0.3);
+            const o = idx * 4;
+            d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
+        }
+        ctx.putImageData(img, 0, 0);
+        const W = field.W, H = field.H;
+        const dpr = Math.min(2, global.devicePixelRatio || 1);
+        terrainCv.width = W * dpr; terrainCv.height = H * dpr;
+        terrainCv.style.width = W + "px"; terrainCv.style.height = H + "px";
+        const g = terrainCv.getContext("2d");
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+        g.drawImage(off, 0, 0, W, H);
+        g.save();
+        sceneGeo = SC()[kind](g, { a: currentArea(), sc, W, H, theme });
+        g.restore();
+        // arbres partout sauf sur le décor
+        const mcv = document.createElement("canvas");
+        mcv.width = Math.ceil(W / 2); mcv.height = Math.ceil(H / 2);
+        const m = mcv.getContext("2d");
+        m.scale(0.5, 0.5); m.fillStyle = "#000"; m.strokeStyle = "#000";
+        sceneGeo.mask(m);
+        drawTrees(g, W, H, m.getImageData(0, 0, mcv.width, mcv.height));
     }
 
     /** Sprites d'arbres vus du ciel (couronne éclairée au nord-ouest, ombre portée au sud-est). */
@@ -290,6 +360,14 @@
                 addPin(x, y, m);
                 if (m.strong) lastFocus = { x, y };
             });
+        } else if (sceneGeo && scene.venue) {
+            const G = sceneGeo, v = scene.venue, o = v.others || [];
+            G.highlight(g, acc);
+            if (o[0]) addPin(G.a1[0], G.a1[1], o[0]);
+            if (o[1]) addPin(G.a2[0], G.a2[1], o[1]);
+            (G.extraPins || []).forEach((p) => addPin(p.x, p.y, p));
+            addPin(G.main[0], G.main[1], { label: v.name, sub: v.sub, strong: true });
+            lastFocus = { x: G.focus[0], y: G.focus[1] };
         } else if (scene.venue) {
             const a = currentArea();
             const x = a.x + a.w * 0.42, y = a.y + a.h * 0.56;
@@ -314,14 +392,14 @@
             sc.className = "map-scale";
             sc.style.left = a.x + 8 + "px"; sc.style.top = a.y + a.h - 18 + "px";
             sc.innerHTML = "<i></i><span></span>";
-            sc.querySelector("span").textContent = scene.route ? "500 m" : "50 m";
+            sc.querySelector("span").textContent = scene.route ? "500 m" : sceneGeo ? sceneGeo.scale : "50 m";
             pinsLayer.appendChild(sc);
         }
     }
 
     function addPin(x, y, m) {
         const pin = document.createElement("div");
-        pin.className = "map-pin" + (m.strong ? " strong" : "");
+        pin.className = "map-pin" + (m.strong ? " strong" : "") + (m.flat ? " flat" : "");
         pin.style.left = x + "px"; pin.style.top = y + "px";
         const tag = document.createElement("span");
         tag.className = "map-pin-tag";
@@ -420,8 +498,9 @@
     function size() { return { W: Math.max(320, host.clientWidth), H: Math.max(320, host.clientHeight) }; }
     function rebuild() {
         const { W, H } = size();
-        if (!field || field.W !== W || field.H !== H) field = buildField(W, H);
-        paintTerrain();
+        if (!field || field.W !== W || field.H !== H) { field = buildField(W, H); paintCache.clear(); }
+        paintedKey = null;
+        ensurePainted();
         drawOverlay();
         fxSetup();
     }
@@ -439,9 +518,12 @@
         global.addEventListener("resize", () => { clearTimeout(t); t = setTimeout(rebuild, 180); });
     }
     function setTheme(th) { theme = th; if (host) rebuild(); }
-    function setScene(s) { scene = { route: s.route || null, venue: s.venue || null }; if (host && field) { drawOverlay(); fxSetup(); } }
+    function setScene(s) {
+        scene = { route: s.route || null, venue: s.venue || null, kind: s.kind || "trail" };
+        if (host && field) { ensurePainted(); drawOverlay(); fxSetup(); }
+    }
     /** fn() => { x, y, w, h } : rectangle (px, coordonnées de l'hôte) où poser le tracé. */
-    function setArea(fn) { area = fn; if (host && field) drawOverlay(); }
+    function setArea(fn) { area = fn; if (host && field) { ensurePainted(); drawOverlay(); } }
     /** fn() => { x, y, w, h } : zone où tombent pluie, neige ou feuilles. */
     function setFxArea(fn) { fxArea = fn; if (host && field) fxSetup(); }
     function refresh() { if (host) rebuild(); }

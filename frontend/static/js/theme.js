@@ -24,6 +24,7 @@
                 poster: "#8796a8", posterInk: "#e9eef4",
             },
             sports: { Run: "#a9d4fb", Swim: "#5f86c9", Tennis: "#e8edf3", RockClimbing: "#b6a7ec", Golf: "#7fc0b0" },
+            scenery: { grass: [86, 100, 102], grassHi: [158, 174, 180], fairway: [126, 144, 146], green: [138, 160, 156], sand: [214, 222, 230], clay: [148, 104, 90], hard: [72, 100, 136], concrete: [168, 178, 188], water: [24, 46, 68], waterHi: [86, 142, 184], rock: [176, 182, 190], roof: [120, 128, 138] },
             terrain: {
                 low: [16, 24, 33], high: [110, 130, 150], peak: [188, 203, 218], under: [7, 11, 17],
                 crown: [30, 41, 54], crown2: [42, 55, 70], frost: [214, 226, 240], frostAmount: 0.62, spiky: true, treeStep: 11,
@@ -41,6 +42,7 @@
                 poster: "#8e9a82", posterInk: "#eef2e6",
             },
             sports: { Run: "#cdee70", Swim: "#79b7ab", Tennis: "#eef0e6", RockClimbing: "#c2ad86", Golf: "#6e9c56" },
+            scenery: { grass: [50, 88, 38], grassHi: [104, 146, 66], fairway: [88, 134, 56], green: [104, 156, 70], sand: [218, 200, 156], clay: [190, 98, 60], hard: [48, 98, 150], concrete: [196, 196, 188], water: [22, 76, 106], waterHi: [88, 168, 198], rock: [186, 174, 152], roof: [150, 84, 64] },
             terrain: {
                 low: [18, 24, 16], high: [92, 104, 70], peak: [140, 148, 104], under: [8, 12, 7],
                 crown: [40, 62, 30], crown2: [57, 79, 38], frost: [150, 176, 98], frostAmount: 0.45, treeStep: 9,
@@ -59,6 +61,7 @@
                 poster: "#9a8270", posterInk: "#f6eee6",
             },
             sports: { Run: "#efb27c", Swim: "#86aec4", Tennis: "#f4ece3", RockClimbing: "#c4a3d4", Golf: "#a9b67e" },
+            scenery: { grass: [92, 94, 46], grassHi: [146, 138, 74], fairway: [118, 122, 60], green: [120, 140, 66], sand: [212, 186, 140], clay: [180, 94, 56], hard: [60, 92, 128], concrete: [186, 178, 164], water: [28, 56, 68], waterHi: [92, 130, 140], rock: [180, 162, 138], roof: [140, 78, 58] },
             terrain: {
                 low: [34, 27, 20], high: [128, 110, 86], peak: [176, 158, 130], under: [14, 10, 7],
                 crown: [132, 66, 30], crowns: [[132, 66, 30], [156, 98, 38], [104, 46, 28], [168, 128, 56], [84, 66, 34], [142, 80, 40]],
@@ -78,6 +81,7 @@
                 poster: "#6f7f87", posterInk: "#eaf1f4",
             },
             sports: { Run: "#9fcfe4", Swim: "#6d8fd0", Tennis: "#e9eff2", RockClimbing: "#b2a5e0", Golf: "#86b89a" },
+            scenery: { grass: [38, 64, 44], grassHi: [74, 102, 78], fairway: [58, 90, 62], green: [66, 102, 70], sand: [156, 148, 126], clay: [132, 72, 52], hard: [40, 72, 102], concrete: [124, 130, 132], water: [18, 44, 58], waterHi: [72, 112, 132], rock: [126, 130, 128], roof: [92, 70, 62] },
             terrain: {
                 low: [13, 19, 19], high: [66, 82, 82], peak: [110, 124, 124], under: [5, 9, 9],
                 crown: [26, 42, 38], crown2: [35, 54, 47], frost: [118, 150, 140], frostAmount: 0.3, treeStep: 9,
@@ -95,6 +99,7 @@
                 poster: "#a8968a", posterInk: "#f6f0e8",
             },
             sports: { Run: "#f1c39a", Swim: "#86afc6", Tennis: "#f5efe6", RockClimbing: "#c4a3d6", Golf: "#a6bb86" },
+            scenery: { grass: [118, 116, 60], grassHi: [176, 164, 98], fairway: [130, 142, 70], green: [112, 146, 72], sand: [230, 210, 168], clay: [202, 112, 66], hard: [56, 112, 162], concrete: [218, 208, 190], water: [34, 112, 142], waterHi: [124, 204, 224], rock: [210, 190, 154], roof: [176, 98, 66] },
             terrain: {
                 low: [40, 31, 23], high: [168, 142, 112], peak: [212, 192, 164], under: [22, 17, 12],
                 crown: [70, 74, 46], crown2: [92, 94, 58], frost: [176, 170, 120], frostAmount: 0.4, treeStep: 15,
@@ -112,6 +117,7 @@
                 poster: "#6f747b", posterInk: "#eef0f2",
             },
             sports: { Run: "#9fe5c1", Swim: "#7aa3da", Tennis: "#ececee", RockClimbing: "#b4a4e6", Golf: "#d9bd7c" },
+            scenery: { grass: [60, 64, 62], grassHi: [108, 112, 110], fairway: [82, 88, 86], green: [92, 100, 96], sand: [156, 156, 154], clay: [122, 98, 90], hard: [72, 84, 102], concrete: [136, 138, 140], water: [24, 32, 40], waterHi: [84, 100, 114], rock: [146, 148, 150], roof: [90, 92, 96] },
             terrain: {
                 low: [14, 15, 17], high: [86, 90, 96], peak: [146, 150, 156], under: [6, 7, 8],
                 crown: [32, 35, 38], crown2: [44, 47, 51], frost: [150, 156, 162], frostAmount: 0.5, spiky: true, treeStep: 10,

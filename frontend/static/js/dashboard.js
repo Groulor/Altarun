@@ -1213,10 +1213,10 @@
 
     // ------------------------------------------------------------- carte + détail
     const VENUES = {
-        Tennis: { name: "Tennis club", sub: "Court 3", others: [{ label: "Court central", sub: "Terre battue" }, { label: "Club house" }] },
-        Golf: { name: "Trou 7", sub: "Green", others: [{ label: "Bunker 3", sub: "Ratissé" }, { label: "Départ 8" }, { label: "Practice" }] },
-        Swim: { name: "Piscine", sub: "Bassin 50 m", others: [{ label: "Ligne 4", sub: "Nage libre" }] },
-        RockClimbing: { name: "Salle de bloc", sub: "Secteur dévers", others: [{ label: "Pan d'entraînement" }] },
+        Tennis: { kind: "tennis", name: "Court 3", sub: "Terre battue", others: [{ label: "Court central" }, { label: "Club house" }] },
+        Golf: { kind: "golf", name: "Trou 7", sub: "Green", others: [{ label: "Bunker 3", sub: "Ratissé" }, { label: "Départ 8" }] },
+        Swim: { kind: "swim", name: "Ligne 4", sub: "Nage libre", others: [{ label: "Bassin 50 m" }, { label: "Bassin d'apprentissage" }] },
+        RockClimbing: { kind: "climb", name: "Secteur dévers", sub: "6c", others: [{ label: "Circuit bleu" }, { label: "Pignon" }] },
     };
 
     function featured(ctx) {
@@ -1242,7 +1242,8 @@
         if (a && a.sport_type === "Run") {
             bd.setScene({ route: { name: RUN_TYPES[a.workout_type] || "Sortie", distance: `${F.fr(a.distance_km, 1)} km`, pace10: `${F.pace(a.avg_pace_s_per_km - 6)}/km`, climb: `${F.fr(a.elevation_gain_m)} m D+` } });
         } else {
-            bd.setScene({ venue: VENUES[state.sport] || null });
+            const v = VENUES[state.sport] || null;
+            bd.setScene({ venue: v, kind: v ? v.kind : "trail" });
         }
         const thumb = card && card.querySelector(".map-card-thumb");
         if (thumb) {
