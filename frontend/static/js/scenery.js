@@ -299,7 +299,8 @@
         const ap = 2 * s;
         if (indoor) {
             // ---- Halle couverte : courts voisins, filets de séparation, résine satinée
-            const BLUE = [64, 136, 204], GREEN = [70, 148, 112], SEP = 3.4; // écart entre deux enclos (m)
+            // palette « tournoi en salle » : court bleu profond, pourtour bleu nuit
+            const BLUE = [34, 82, 160], GREEN = [20, 42, 86], SEP = 3.4; // GREEN = pourtour (m : écart entre enclos)
             surfaceFill(-6000, -6000, 12000, 12000, shade(GREEN, 0.92), 0.25);
             const courtSurface = (oy, main) => {
                 g.save(); g.translate(0, oy);
@@ -342,7 +343,7 @@
                 const og = g.createLinearGradient(0, y - 1.4 * s, 0, y + 1.4 * s);
                 og.addColorStop(0, "rgba(0,0,0,0)"); og.addColorStop(0.5, "rgba(0,0,0,0.28)"); og.addColorStop(1, "rgba(0,0,0,0)");
                 g.fillStyle = og; g.fillRect(-60 * s, y - 1.4 * s, 120 * s, 2.8 * s);
-                g.fillStyle = "#1d3a2e"; g.fillRect(-60 * s, y - 0.12 * s, 120 * s, 0.24 * s);
+                g.fillStyle = "#0e1b36"; g.fillRect(-60 * s, y - 0.12 * s, 120 * s, 0.24 * s);
                 g.fillStyle = "rgba(255,255,255,0.12)"; g.fillRect(-60 * s, y - 0.12 * s, 120 * s, 0.05 * s);
             });
             // rideaux de fond de court (vert foncé, plis)
@@ -352,9 +353,36 @@
                 og.addColorStop(0, "rgba(0,0,0,0)"); og.addColorStop(1, "rgba(0,0,0,0.22)");
                 const y0 = E.y - 0.4 * s, h0 = E.h + 0.8 * s;
                 g.fillStyle = og; g.fillRect(Math.min(x0, x0 - side * 2 * s), y0, 2 * s, h0);
-                g.fillStyle = "#1f3d31"; g.fillRect(x0, y0, 0.6 * s, h0);
+                g.fillStyle = "#0f1e3c"; g.fillRect(x0, y0, 0.6 * s, h0);
                 for (let y = y0; y < y0 + h0; y += 0.55 * s) { g.fillStyle = "rgba(255,255,255,0.06)"; g.fillRect(x0, y, 0.6 * s, 0.18 * s); }
             });
+            // marquage peint sur le pourtour : nom du tournoi derrière chaque ligne de fond
+            g.save();
+            g.fillStyle = "rgba(255,255,255,0.16)"; g.textAlign = "center"; g.textBaseline = "middle";
+            g.font = `700 ${Math.round(1.25 * s)}px Inter, sans-serif`;
+            [-1, 1].forEach((side) => {
+                g.save(); g.translate(side * (DL / 2 + 3.3) * s, 0); g.rotate(side * Math.PI / 2);
+                g.fillText("ALTARUN", 0, 0); g.restore();
+            });
+            g.font = `600 ${Math.round(0.55 * s)}px Inter, sans-serif`; g.fillStyle = "rgba(255,255,255,0.22)";
+            g.fillText("TROYES  INDOOR  ·  2026", -DL / 4 * s, (DW / 2 + 1.55) * s);
+            g.restore();
+            // juges de ligne aux quatre coins + boîtes à serviettes
+            const corner = (x, y) => {
+                shadows.forEach((v) => { g.fillStyle = "rgba(0,0,0,0.18)"; g.beginPath(); g.roundRect(x - 0.3 * s + v[0] * 0.4 * s, y - 0.3 * s + v[1] * 0.4 * s, 0.6 * s, 0.6 * s, 0.1 * s); g.fill(); });
+                g.fillStyle = "#1b2433"; g.beginPath(); g.roundRect(x - 0.3 * s, y - 0.3 * s, 0.6 * s, 0.6 * s, 0.1 * s); g.fill();
+                g.fillStyle = "#e9edf2"; g.beginPath(); g.arc(x, y, 0.17 * s, 0, TAU); g.fill();
+            };
+            [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([qx, qy]) => {
+                corner(qx * (DL / 2 + 2.6) * s, qy * (DW / 2 + 1.3) * s);
+                const tb = [qx * (DL / 2 + 1.4) * s, qy * (EW / 2 - 0.9) * s];
+                g.fillStyle = "rgba(0,0,0,0.2)"; g.fillRect(tb[0] - 0.25 * s + 2, tb[1] - 0.25 * s + 2, 0.5 * s, 0.5 * s);
+                g.fillStyle = "#cfd6df"; g.fillRect(tb[0] - 0.25 * s, tb[1] - 0.25 * s, 0.5 * s, 0.5 * s);
+                g.fillStyle = "#f2f4f7"; g.fillRect(tb[0] - 0.2 * s, tb[1] - 0.2 * s, 0.4 * s, 0.14 * s);
+            });
+            // boîtier du capteur de filet
+            g.fillStyle = "#11161d"; g.fillRect(-0.18 * s, -(DW / 2 + 0.92) * s - 0.5 * s, 0.36 * s, 0.32 * s);
+            g.fillStyle = "#7fd0ff"; g.beginPath(); g.arc(0, -(DW / 2 + 0.92) * s - 0.34 * s, 0.05 * s, 0, TAU); g.fill();
             // panier de balles au fond du court
             const bk = [-(DL / 2 + 3.4) * s, -(DW / 2 - 0.4) * s];
             g.fillStyle = "rgba(0,0,0,0.25)"; g.beginPath(); g.arc(bk[0] + 0.15 * s, bk[1] + 0.2 * s, 0.42 * s, 0, TAU); g.fill();
@@ -397,7 +425,7 @@
                 // projecteurs de la halle : zones éclairées / zones plus sourdes
                 gg.globalCompositeOperation = "multiply";
                 const dim = gg.createLinearGradient(...W2(0, -EW * 0.9 * s), ...W2(0, EW * 0.9 * s));
-                dim.addColorStop(0, "rgba(150,165,185,1)"); dim.addColorStop(0.3, "rgba(255,255,255,1)"); dim.addColorStop(0.7, "rgba(255,255,255,1)"); dim.addColorStop(1, "rgba(150,165,185,1)");
+                dim.addColorStop(0, "rgba(120,135,170,1)"); dim.addColorStop(0.32, "rgba(255,255,255,1)"); dim.addColorStop(0.68, "rgba(255,255,255,1)"); dim.addColorStop(1, "rgba(120,135,170,1)");
                 gg.fillStyle = dim; gg.fillRect(0, 0, W, H);
                 // reflets des rampes lumineuses sur la résine satinée (traînées floues)
                 gg.globalCompositeOperation = "screen";
@@ -406,7 +434,7 @@
                     for (const i of [-1, 1]) {
                         const [x, y] = W2(i * 7 * s, j * DW * s);
                         gg.save(); gg.translate(x, y); gg.rotate(rot);
-                        gg.fillStyle = "rgba(210,228,255,0.16)";
+                        gg.fillStyle = "rgba(200,222,255,0.2)";
                         gg.beginPath(); gg.ellipse(0, 0, 6 * s, 0.5 * s, 0, 0, TAU); gg.fill();
                         gg.restore();
                     }
@@ -416,7 +444,7 @@
                 for (const i of [-1, 1]) {
                     const [x, y] = W2(i * 7 * s, 0);
                     const lg = gg.createRadialGradient(x, y, 0, x, y, 12 * s);
-                    lg.addColorStop(0, "rgba(255,253,246,0.6)"); lg.addColorStop(1, "rgba(255,253,246,0)");
+                    lg.addColorStop(0, "rgba(255,253,246,0.75)"); lg.addColorStop(1, "rgba(255,253,246,0)");
                     gg.fillStyle = lg; gg.fillRect(x - 12 * s, y - 12 * s, 24 * s, 24 * s);
                 }
             } else {
