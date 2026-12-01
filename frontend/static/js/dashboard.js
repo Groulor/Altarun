@@ -36,7 +36,13 @@
     const DOW = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
     const RUN_TYPES = { easy: "Footing", long: "Sortie longue", intervals: "Fractionné", tempo: "Tempo", race: "Compétition" };
 
-    const state = { sport: "all", weeks: 12, view: "overview", pins: loadPins(), editIndex: null };
+    const state = { sport: "all", weeks: 12, sheet: null, pins: loadPins(), editIndex: null };
+
+    // Mode de rendu : l'accueil ne garde que quelques tuiles et le graphe de volume,
+    // chaque panneau latéral ne garde que ses cartes (les renderers par sport restent inchangés).
+    let MODE = null;
+    let tileIdx = 0;
+    const chartH = (d) => (MODE && MODE.home ? Math.round(Math.max(110, Math.min(200, window.innerHeight * 0.36 - 140))) : d);
 
     // KPI épinglés depuis le Studio (préférence locale du navigateur ; à terme : table API)
     // Les analyses croisées par défaut sont elles-mêmes des KPI du Studio (visuel « Comparaison »).
@@ -56,9 +62,7 @@
         if (pinIndex != null) window.AltarunStudio.load(state.pins[pinIndex]);
         else window.AltarunStudio.reset("compare");
         state.editIndex = pinIndex;
-        state.view = "studio";
-        update();
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        openSheet("studio");
     }
     let DATA = null;
     let PAYLOAD = null;
@@ -118,7 +122,8 @@
         const tableHost = h("div", { class: "dash-card-table", hidden: true });
         const btn = h("button", { class: "dash-link-btn", type: "button", hidden: true }, "Tableau");
         const legend = h("div", { class: "dash-legend" });
-        const root = h("section", { class: `dash-card ${opts.span ? "span-" + opts.span : ""}` },
+        const skip = MODE && MODE.cardOk && !MODE.cardOk(title);
+        const root = h("section", { class: `dash-card ${opts.span ? "span-" + opts.span : ""}${skip ? " is-skip" : ""}` },
             h("header", { class: "dash-card-head" },
                 h("div", {}, h("h3", {}, title), subtitle ? h("p", { class: "dash-card-sub" }, subtitle) : null),
                 btn),
@@ -165,6 +170,8 @@
     }
 
     function tile(t) {
+        const idx = tileIdx++;
+        if (MODE && MODE.tileOk && !MODE.tileOk(idx)) return null;
         const sp = h("div", { class: "dash-spark" });
         const gauge = t.gauge ? h("div", { class: "dash-gauge" }) : null;
         const node = h("article", { class: "dash-tile" },
@@ -174,7 +181,9 @@
             t.sub ? h("div", { class: "dash-tile-sub" }, t.sub) : null,
             t.spark ? sp : null);
         if (t.spark) requestAnimationFrame(() => V.sparkline(sp, t.spark.values, t.spark.color));
-        if (gauge) requestAnimationFrame(() => V.gauge(gauge, { color: accent(), ...t.gauge }));
+        // Accueil sur écran de portable : le statut passe dans la jauge (le badge est masqué en CSS)
+        const compact = MODE && MODE.home && window.innerHeight <= 880 && t.status;
+        if (gauge) requestAnimationFrame(() => V.gauge(gauge, { color: accent(), ...t.gauge, ...(compact ? { caption: t.status.label } : {}) }));
         return node;
     }
 
@@ -314,7 +323,7 @@
             c.setTable(V.bandChart(c.body, {
                 labels: bucketLabels(wbks, "week"), tipLabels: bucketTips(wbks, "week"),
                 bars, capsule: true, lines: [{ name: "Moyenne mobile 4 sem.", color: NEUTRAL_LINE, values: roll, glow: true }],
-                yFormat: (v) => F.fr(v, v % 1 ? 1 : 0) + " h", height: 260,
+                yFormat: (v) => F.fr(v, v % 1 ? 1 : 0) + " h", height: chartH(260),
             }));
             void total;
         }
@@ -459,7 +468,7 @@
         const S = window.AltarunStudio;
         if (!S) return;
         const items = state.pins.map((p, i) => ({ p, i })).filter(({ p }) => p.visual === "compare");
-        const c = card("Analyses croisées", isAll ? "Comparaisons construites dans le Studio KPI" : "Facteurs qui influencent la course", { span: 12 });
+        const c = card("Comparaisons", isAll ? "Construites dans le Studio KPI, recalculées sur la période" : `Facteurs qui influencent : ${M.SPORT[state.sport] ? M.SPORT[state.sport].label.toLowerCase() : "la course"}`, { span: 12 });
         const restore = h("button", { type: "button", class: "dash-link-btn", onclick: () => {
             state.pins = state.pins.filter((p) => p.visual !== "compare").concat(defaultPins()); savePins(); update();
         } }, "Restaurer par défaut");
@@ -505,7 +514,7 @@
             capsule: true, highlight: vals.length - 1, accent: accent(),
             lines: roll ? [{ name: "Moyenne mobile 4 sem.", color: accent(), values: roll, glow: true }] : [],
             refs: ctx.grain === "week" ? [{ value: isKm ? s.target : s.target, label: s.targetLabel }] : [],
-            yFormat: (v) => F.fr(v, isKm || v % 1 === 0 ? 0 : 1) + unit, height: 250,
+            yFormat: (v) => F.fr(v, isKm || v % 1 === 0 ? 0 : 1) + unit, height: chartH(250),
         }));
     }
 
@@ -858,20 +867,18 @@
             type: "button", role: "tab", class: "dash-seg-btn", "aria-selected": String(state.weeks === p.weeks),
             onclick: () => { state.weeks = p.weeks; update(); },
         }, p.label)));
-        const exportBtn = h("button", { type: "button", class: "dash-btn dash-export", onclick: exportCsv }, "Exporter CSV");
-        host.replaceChildren(sportGroup, h("div", { class: "dash-toolbar-right" }, periodGroup, exportBtn));
+        host.replaceChildren(sportGroup, periodGroup);
     }
 
     function renderMeta(host, ctx) {
         const m = DATA.meta;
-        const sync = m.generated_at ? new Date(m.generated_at) : null;
-        const syncTxt = sync ? `synchronisé le ${sync.toLocaleDateString("fr-FR", { day: "numeric", month: "short" })} à ${sync.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}` : "";
+        const d = (x, y) => x.toLocaleDateString("fr-FR", y ? { day: "numeric", month: "short", year: "numeric" } : { day: "numeric", month: "short" });
         host.replaceChildren(
-            h("span", {}, `Du ${ctx.from.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })} au ${ctx.end.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}`),
+            h("span", {}, `${d(ctx.from)} → ${d(ctx.end, true)}`),
             h("span", { class: "dash-sep" }, "·"),
             h("span", {}, `${ctx.cur.length} activités`),
             h("span", { class: "dash-sep" }, "·"),
-            h("span", { class: "dash-muted" }, [m.table || "fct_activities", `${F.fr(m.row_count)} lignes`, syncTxt].filter(Boolean).join(" · ")));
+            h("span", { class: "dash-muted" }, `${m.table || "fct_activities"} · ${F.fr(m.row_count)} lignes`));
     }
 
     function exportCsv() {
@@ -891,17 +898,139 @@
         // Filtres reflétés dans l'URL => vue partageable. Ignoré si l'environnement l'interdit.
         try {
             const p = new URLSearchParams(location.search);
-            p.set("sport", state.sport); p.set("periode", String(state.weeks)); p.set("vue", state.view);
+            p.set("sport", state.sport); p.set("periode", String(state.weeks));
+            if (state.sheet) p.set("panneau", state.sheet); else p.delete("panneau");
+            p.delete("vue");
             history.replaceState(null, "", `${location.pathname}?${p.toString()}`);
         } catch (e) { /* iframe sandboxée, file:// … */ }
     }
 
-    function renderViews(host) {
-        const views = [{ key: "overview", label: "Vue d'ensemble" }, { key: "studio", label: "Studio KPI" }];
-        host.replaceChildren(...views.map((v) => h("button", {
-            type: "button", role: "tab", class: "dash-view-tab", "aria-selected": String(state.view === v.key),
-            onclick: () => { state.view = v.key; state.editIndex = null; update(); },
-        }, v.label)));
+    // ------------------------------------------------------------- panneaux latéraux
+    const ICONS = {
+        grid: '<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>',
+        pulse: '<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>',
+        pie: '<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/>',
+        trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7"/>',
+        heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+        wave: '<path d="M3 9c3 0 3-2 6-2s3 2 6 2 3-2 6-2M3 16c3 0 3-2 6-2s3 2 6 2 3-2 6-2"/>',
+        layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
+        list: '<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>',
+        studio: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/><circle cx="19" cy="6" r="2.5"/>',
+        download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+    };
+    const icon = (name) => {
+        const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true");
+        s.innerHTML = ICONS[name];
+        return s;
+    };
+    const KPI_SHEET = { key: "kpi", label: "KPI", icon: "grid", title: "Tous les indicateurs", tiles: true };
+    const cardio = (extra = []) => ({ key: "cardio", label: "Cardio", icon: "heart", title: "Intensité cardiaque", cards: ["Intensité cardiaque", ...extra] });
+    const SHEETS = {
+        all: [
+            KPI_SHEET,
+            { key: "forme", label: "Forme", icon: "pulse", title: "Forme & charge", cards: ["Forme, fatigue & fraîcheur", "Calendrier de charge"] },
+            { key: "sports", label: "Sports", icon: "pie", title: "Répartition & intensité", cards: ["Répartition du temps", "Intensité par sport", "Routine hebdomadaire", "Corrélations entre sports"] },
+        ],
+        Run: [
+            KPI_SHEET,
+            { key: "perf", label: "Perf", icon: "trophy", title: "Performance", cards: ["Prédictions de course", "Records & compétitions", "Structure de l'entraînement"] },
+            { ...cardio(["Allure vs fréquence cardiaque", "Progression de l'efficacité aérobie"]), title: "Allure & cardio" },
+        ],
+        Tennis: [KPI_SHEET, { key: "matchs", label: "Matchs", icon: "trophy", title: "Matchs", cards: ["Résultats par mois", "Dynamique de victoire", "Derniers matchs"] }, cardio()],
+        Golf: [KPI_SHEET, { key: "score", label: "Score", icon: "trophy", title: "Score & index", cards: ["Évolution du score", "Golf & récupération"] }, cardio()],
+        Swim: [KPI_SHEET, { key: "technique", label: "Nage", icon: "wave", title: "Technique de nage", cards: ["Allure / 100 m", "Efficacité de nage (SWOLF)"] }, cardio()],
+        RockClimbing: [KPI_SHEET, { key: "niveau", label: "Niveau", icon: "trophy", title: "Progression", cards: ["Progression de niveau", "Volume de blocs"] }, cardio()],
+    };
+    const ACT_TITLES = ["Dernières activités", "Dernières sorties", "Dernières séances", "Derniers parcours"];
+    const sheetsFor = (sport) => [
+        ...SHEETS[sport],
+        { key: "analyses", label: "Analyses", icon: "layers", title: "Analyses croisées", special: "analyses" },
+        { key: "activites", label: "Activités", icon: "list", title: "Activités récentes", cards: ACT_TITLES },
+        { key: "studio", label: "Studio", icon: "studio", title: "Studio KPI", special: "studio", wide: true },
+    ];
+    const HOME_TILES = { all: [0, 2, 3, 4], Run: [0, 1, 2, 4] };
+    const RENDERERS = { all: renderAll, Run: renderRun, Tennis: renderTennis, Golf: renderGolf, Swim: renderSwim, RockClimbing: renderClimb };
+
+    /** Rend un renderer de sport en ne gardant que ce que `mode` autorise. */
+    function renderInto(host, mode, ctx) {
+        MODE = mode; tileIdx = 0;
+        try { RENDERERS[state.sport](host, ctx); } finally { MODE = null; }
+        host.querySelectorAll(".is-skip").forEach((n) => n.remove());
+        host.querySelectorAll(".dash-tiles, .dash-grid").forEach((n) => { if (!n.children.length) n.remove(); });
+    }
+
+    let sheetEl = null, scrimEl = null, lastOpener = null, renderedSheet = null;
+    function buildSheet() {
+        scrimEl = h("div", { class: "sheet-scrim", onclick: () => closeSheet() });
+        sheetEl = h("aside", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-labelledby": "sheet-title", "aria-hidden": "true" },
+            h("header", { class: "sheet-head" },
+                h("div", {}, h("h2", { id: "sheet-title" }), h("p", { class: "sheet-sub" })),
+                h("button", { type: "button", class: "sheet-close", "aria-label": "Fermer le panneau", onclick: () => closeSheet() }, "×")),
+            h("div", { class: "sheet-body" }));
+        document.getElementById("dash-sheet-host").replaceChildren(scrimEl, sheetEl);
+        document.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.sheet) closeSheet(); });
+    }
+    function openSheet(key, opener) {
+        if (opener) lastOpener = opener;
+        state.sheet = key;
+        update();
+        requestAnimationFrame(() => sheetEl.querySelector(".sheet-close").focus({ preventScroll: true }));
+    }
+    function closeSheet() {
+        state.sheet = null; state.editIndex = null;
+        update();
+        if (lastOpener && document.body.contains(lastOpener)) lastOpener.focus({ preventScroll: true });
+    }
+
+    function renderRail(host) {
+        const defs = sheetsFor(state.sport);
+        const btn = (d) => h("button", {
+            type: "button", class: "rail-btn", "aria-pressed": String(state.sheet === d.key), title: d.title, "data-key": d.key,
+            onclick: (e) => (state.sheet === d.key ? closeSheet() : openSheet(d.key, e.currentTarget)),
+        }, icon(d.icon), h("span", {}, d.label));
+        host.replaceChildren(
+            h("div", { class: "rail-group" }, defs.filter((d) => d.key !== "studio").map(btn)),
+            h("div", { class: "rail-group" }, btn(defs.find((d) => d.key === "studio")),
+                h("button", { type: "button", class: "rail-btn", title: "Exporter les activités de la période (CSV)", onclick: exportCsv }, icon("download"), h("span", {}, "CSV"))));
+    }
+
+    function renderSheet(ctx) {
+        const def = state.sheet && sheetsFor(state.sport).find((d) => d.key === state.sheet);
+        if (state.sheet && !def) state.sheet = null;
+        const open = !!def;
+        sheetEl.classList.toggle("open", open);
+        sheetEl.classList.toggle("wide", open && !!def.wide);
+        sheetEl.setAttribute("aria-hidden", String(!open));
+        scrimEl.classList.toggle("open", open);
+        document.body.classList.toggle("sheet-open", open);
+        const body = sheetEl.querySelector(".sheet-body");
+        if (!open) { body.replaceChildren(); renderedSheet = null; return; }
+        const keepScroll = renderedSheet === def.key ? body.scrollTop : 0;
+        renderedSheet = def.key;
+        sheetEl.querySelector("#sheet-title").textContent = def.title;
+        const sportLabel = state.sport === "all" ? "Tous les sports" : M.SPORT[state.sport].label;
+        sheetEl.querySelector(".sheet-sub").textContent = `${sportLabel} · ${PERIODS.find((p) => p.weeks === state.weeks).label} · ${ctx.cur.length} activités`;
+        body.replaceChildren();
+        if (def.special === "studio") {
+            window.AltarunStudio.mount(body, {
+                h, acts: ctx.cur, ctx, sport: state.sport, pinsCount: state.pins.length, editing: state.editIndex != null,
+                onPin: (pin) => {
+                    if (state.editIndex != null) state.pins[state.editIndex] = pin; else state.pins.push(pin);
+                    savePins();
+                    state.editIndex = null;
+                    openSheet("analyses");
+                },
+            });
+        } else if (def.special === "analyses") {
+            const grid = h("div", { class: "dash-grid" });
+            body.append(grid);
+            renderInsights(grid, ctx, state.sport === "all");
+            renderPins(body, ctx);
+        } else {
+            renderInto(body, { cardOk: (t) => (def.cards || []).includes(t), tileOk: () => !!def.tiles }, ctx);
+        }
+        body.scrollTop = keepScroll;
     }
 
     /** Cartes des KPI épinglés, recalculées avec les filtres courants. */
@@ -914,15 +1043,15 @@
             const c = card(pin.title, "KPI personnalisé · Studio", { span: odd ? 12 : 6 });
             const edit = h("button", { type: "button", class: "dash-link-btn", onclick: () => openStudio(i) }, "Modifier");
             const remove = h("button", { type: "button", class: "dash-link-btn", onclick: () => { state.pins.splice(i, 1); savePins(); update(); } }, "Retirer");
-            c.root.querySelector(".dash-card-head").append(edit, remove);
+            const head = c.root.querySelector(".dash-card-head");
+            head.append(h("div", { class: "dash-head-actions" }, head.querySelector(".dash-link-btn"), edit, remove));
             grid.append(c.root);
             requestAnimationFrame(() => {
                 const out = window.AltarunStudio.renderVisual(c.body, pin, ctx.cur, ctx, h);
                 if (out.table) c.setTable(out.table);
             });
         });
-        const tiles = body.querySelector(".dash-tiles");
-        if (tiles) tiles.after(grid); else body.prepend(grid);
+        body.append(grid);
     }
 
     /** En-tête « héros » : salut, pilules de contexte et tracé de la dernière sortie longue. */
@@ -933,13 +1062,10 @@
         const raceDate = P.raceDate(prof);
         const today = M.addDays(DATA.last, 1);
         const days = Math.round((raceDate - today) / M.DAY);
-        const pm = M.pmc(M.dailyLoad(DATA.acts, DATA.first, DATA.last));
-        const tsb = pm[pm.length - 1].tsb;
         const sync = DATA.meta.generated_at ? new Date(DATA.meta.generated_at) : null;
         const goalsBtn = h("button", { type: "button", class: "pill", onclick: (e) => P.openEditor({ focus: "targets", returnFocus: e.currentTarget }) }, "Mes objectifs");
         host.replaceChildren(
             h("span", { class: "pill" }, h("span", { class: "dot" }), h("b", {}, prof.race.name), days >= 0 ? `J-${days}` : "passé"),
-            h("span", { class: "pill" }, "Forme", h("b", {}, `${M.tsbStatus(tsb).label} · ${F.signed(tsb)}`)),
             sync ? h("span", { class: "pill" }, "Synchronisé", h("b", {}, sync.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + " · " + sync.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }))) : null,
             goalsBtn);
         // Tracé : dernière sortie longue
@@ -958,7 +1084,7 @@
 
     function applyAccent() {
         document.documentElement.style.setProperty("--accent", accent());
-        if (window.AltarunBackdrop) window.AltarunBackdrop.setAccent(accent());
+        if (window.AltarunBackdrop) window.AltarunBackdrop.setAccent(accent(), true);
     }
 
     function update() {
@@ -966,28 +1092,17 @@
         V.hideTip();
         applyAccent();
         const ctx = context();
-        renderHero(ctx);
-        renderViews(document.getElementById("dash-views"));
         renderToolbar(document.getElementById("dash-toolbar"));
         renderMeta(document.getElementById("dash-meta"), ctx);
+        // Accueil : quelques tuiles + volume, le reste vit dans les panneaux de droite
         const body = document.getElementById("dash-body");
         body.replaceChildren();
-        if (state.view === "studio" && window.AltarunStudio) {
-            window.AltarunStudio.mount(body, {
-                h, acts: ctx.cur, ctx, sport: state.sport, pinsCount: state.pins.length, editing: state.editIndex != null,
-                onPin: (pin) => {
-                    if (state.editIndex != null) state.pins[state.editIndex] = pin; else state.pins.push(pin);
-                    savePins();
-                    state.editIndex = null; state.view = "overview"; update();
-                    const target = pin.visual === "compare" ? [...document.querySelectorAll(".dash-card h3")].find((x) => x.textContent === "Analyses croisées") : null;
-                    (target ? target.closest(".dash-card") : document.body).scrollIntoView({ behavior: "smooth", block: "start" });
-                },
-            });
-            return;
-        }
-        const renderers = { all: renderAll, Run: renderRun, Tennis: renderTennis, Golf: renderGolf, Swim: renderSwim, RockClimbing: renderClimb };
-        renderers[state.sport](body, ctx);
-        renderPins(body, ctx);
+        const keep = HOME_TILES[state.sport] || [0, 1, 2, 3];
+        renderInto(body, { home: true, cardOk: (t) => /^Volume (hebdomadaire|quotidien)/.test(t), tileOk: (i) => keep.includes(i) }, ctx);
+        body.append(h("div", { class: "home-map", "aria-hidden": "true" }));
+        renderHero(ctx);
+        renderRail(document.getElementById("dash-rail"));
+        renderSheet(ctx);
     }
 
     async function init() {
@@ -996,10 +1111,21 @@
         const p = new URLSearchParams(location.search);
         if (p.get("sport") && (p.get("sport") === "all" || M.SPORT[p.get("sport")])) state.sport = p.get("sport");
         if (PERIODS.some((x) => String(x.weeks) === p.get("periode"))) state.weeks = Number(p.get("periode"));
-        if (p.get("vue") === "studio") state.view = "studio";
+        if (sheetsFor(state.sport).some((d) => d.key === p.get("panneau"))) state.sheet = p.get("panneau");
         try {
             const payload = window.ALTARUN_DATA || (await (await fetch(root.dataset.source, { credentials: "same-origin" })).json());
-            if (window.AltarunBackdrop) window.AltarunBackdrop.init();
+            buildSheet();
+            const B = window.AltarunBackdrop;
+            if (B) {
+                B.init();
+                B.setArea(() => {
+                    const m = document.querySelector(".home-map");
+                    const r = m && m.getBoundingClientRect();
+                    return r && r.width > 120 && r.height > 120 ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
+                });
+            }
+            let rt;
+            window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(update, 200); });
             PAYLOAD = payload;
             loadData();
             P.onChange(() => { loadData(); update(); });

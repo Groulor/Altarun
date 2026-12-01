@@ -631,7 +631,7 @@ veille AS (
                 sqlNode(h, sql)));
         }
         if (editing) canvas.prepend(h("div", { class: "studio-editing" }, "Modification d'une carte existante · « Mettre à jour la carte » remplace la version du dashboard."));
-        else if (pinsCount) canvas.append(h("p", { class: "dash-footnote" }, `${pinsCount} KPI sur la vue d'ensemble.`));
+        else if (pinsCount) canvas.append(h("p", { class: "dash-footnote" }, `${pinsCount} KPI dans tes analyses.`));
     }
 
     function svgIcon(h, d) {

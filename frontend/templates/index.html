@@ -12,10 +12,10 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&display=swap">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/glass.css') }}">
 </head>
-<body>
+<body class="onepage">
     <div class="app-container">
         <!-- Sidebar -->
-        <aside class="sidebar">
+        <aside class="sidebar collapsed">
             <div class="sidebar-header">
                 <img src="{{ url_for('static', filename='images/Logo.svg') }}" alt="Altarun Logo" class="sidebar-logo">
                 <h1>Altarun</h1>
@@ -84,35 +84,26 @@
             </div>
         </aside>
 
-        <!-- Main Content -->
-        <main class="main-content">
-            <div class="content-wrapper wide">
-                <!-- En-tête : salut + pilules de contexte (remplies par dashboard.js) -->
-                <section class="hero">
-                    <p class="hero-kicker">Altarun · Training OS</p>
-                    <h1 class="hero-title">Bonjour <em>{{ first_name or current_user.id }}.</em></h1>
-                    <p class="hero-sub">Voici le suivi de tes métriques d'entraînement.</p>
-                    <div class="hero-pills" id="hero-pills"></div>
-                </section>
-
-                {% if not is_strava_connected %}
-                <div class="strava-banner">
-                    <div class="strava-banner-content">
-                        <svg width="24px" height="24px" viewBox="0 0 24 24" role="img" xmlns="http://www.w3.org/2000/svg" fill="#fc4c02">
-                            <path d="M15.387 17.944l-2.089-4.116h-3.065L15.387 24l5.15-10.172h-3.066m-7.008-5.599l2.836 5.598h4.172L10.463 0l-7 13.828h4.169"/>
-                        </svg>
-                        <span>Connectez votre compte Strava depuis votre profil pour synchroniser vos activités.</span>
+        <!-- Main Content : écran unique type tablette, les analyses détaillées s'ouvrent en panneaux -->
+        <main class="main-content collapsed">
+            <div id="dashboard" class="dashboard app-home is-loading" data-source="{{ url_for('dashboard_data') }}">
+                <header class="home-head">
+                    <div class="home-hello">
+                        <h1 class="hero-title">Bonjour <em>{{ first_name or current_user.id }}.</em></h1>
+                        <p class="hero-sub">Voici le suivi de tes métriques d'entraînement.</p>
+                        <div class="hero-pills" id="hero-pills"></div>
+                        {% if not is_strava_connected %}
+                        <a class="pill pill-strava" href="{{ url_for('settings') }}">Connecter Strava depuis ton profil</a>
+                        {% endif %}
                     </div>
-                </div>
-                {% endif %}
-
-                <!-- Dashboard multi-sport : rendu côté client à partir du contrat fct_activities -->
-                <div id="dashboard" class="dashboard is-loading" data-source="{{ url_for('dashboard_data') }}">
-                    <nav id="dash-views" class="dash-views" role="tablist" aria-label="Vue"></nav>
-                    <div id="dash-toolbar" class="dash-toolbar"></div>
-                    <div id="dash-meta" class="dash-meta"></div>
-                    <div id="dash-body"></div>
-                </div>
+                    <div class="home-controls">
+                        <div id="dash-toolbar" class="dash-toolbar"></div>
+                        <div id="dash-meta" class="dash-meta"></div>
+                    </div>
+                </header>
+                <div id="dash-body" class="home-stage"></div>
+                <nav id="dash-rail" class="dash-rail" aria-label="Analyses détaillées"></nav>
+                <div id="dash-sheet-host"></div>
             </div>
         </main>
     </div>
@@ -122,27 +113,5 @@
     <script src="{{ url_for('static', filename='js/backdrop.js') }}"></script>
     <script src="{{ url_for('static', filename='js/studio.js') }}"></script>
     <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            const toggleBtn = document.getElementById('sidebarToggle');
-            const sidebar = document.querySelector('.sidebar');
-            const mainContent = document.querySelector('.main-content');
-
-            // Vérifier s'il y a une préférence enregistrée
-            const isCollapsed = localStorage.getItem('sidebar-collapsed') === 'true';
-            if (isCollapsed) {
-                sidebar.classList.add('collapsed');
-                mainContent.classList.add('collapsed');
-            }
-
-            toggleBtn.addEventListener('click', function() {
-                sidebar.classList.toggle('collapsed');
-                mainContent.classList.toggle('collapsed');
-                
-                // Sauvegarder l'état pour la navigation entre les pages
-                localStorage.setItem('sidebar-collapsed', sidebar.classList.contains('collapsed'));
-            });
-        });
-    </script>
 </body>
 </html>

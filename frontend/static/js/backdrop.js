@@ -8,7 +8,7 @@
 (function (global) {
     "use strict";
 
-    let canvas, ctx, pinsLayer, accent = "#ff8a4c", route = null, seed = 7;
+    let canvas, ctx, pinsLayer, accent = "#ff8a4c", route = null, seed = 7, area = null;
 
     // ---------------------------------------------------------------- relief
     function rand(s) { return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646; }
@@ -49,11 +49,12 @@
     }
 
     // ---------------------------------------------------------------- tracé
-    /** Boucle lissée dans la zone « héros » (en haut à droite de l'écran). */
+    /** Boucle lissée dans la zone libre de l'écran d'accueil (fournie par setArea). */
     function routePoints(w, h) {
         const r = rand(seed + 11);
-        // Zone haute droite, au-dessus des filtres et à droite du titre
-        const cx = w * 0.76, cy = Math.min(h * 0.2, 175), rx = Math.min(w * 0.15, 250), ry = Math.min(h * 0.1, 92);
+        const a = (area && area()) || { x: w * 0.6, y: h * 0.12, w: w * 0.3, h: h * 0.3 };
+        const cx = a.x + a.w * 0.5, cy = a.y + a.h * 0.56;
+        const rx = Math.min(a.w * 0.34, 300), ry = Math.min(a.h * 0.3, 150);
         const n = 220, pts = [];
         const k = Array.from({ length: 4 }, () => [r() * 0.16, r() * 6.28]);
         for (let t = 0; t <= n; t++) {
@@ -148,8 +149,10 @@
         global.addEventListener("resize", () => { clearTimeout(t); t = setTimeout(draw, 150); });
         draw();
     }
-    function setAccent(color) { accent = color; draw(); }
+    function setAccent(color, silent) { accent = color; if (!silent) draw(); }
     function setRoute(r) { route = r; draw(); }
+    /** fn() => { x, y, w, h } : rectangle (px, fenêtre) où poser le tracé. */
+    function setArea(fn) { area = fn; draw(); }
 
-    global.AltarunBackdrop = { init, setAccent, setRoute };
+    global.AltarunBackdrop = { init, setAccent, setRoute, setArea };
 })(window);
