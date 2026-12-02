@@ -189,3 +189,7 @@ cython_debug/
 .cursorignore
 .cursorindexingignore
 api/gcp-key.json
+
+# Sauvegardes Redis locales et données brutes de développement
+*.rdb
+pipeline/ingestion/donnees/

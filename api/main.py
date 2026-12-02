@@ -3,6 +3,8 @@ import hmac
 import io
 import json
 import os
+from sqlalchemy.exc import IntegrityError
+
 from database.config import database_url
 from database.extensions import db
 from database.models import User, Club, Team, SportProfile, club_membership  # Importer les modèles pour qu'ils soient enregistrés
@@ -20,11 +22,11 @@ from services.bigquery_service import (
     get_last_etl_executions,
 )
 from services.sport_profile import ProfileError, validate as validate_sport_profile
+from services import strava_sync
 from services.strava_tokens import JetonIndisponible, jeton_valide as jeton_strava_valide
 from services.strava_service import (
     disconnect_user as disconnect_strava_user,
     get_strava_payload,
-    list_connected_users as list_connected_strava_users,
     update_user_tokens as update_strava_tokens,
 )
 
@@ -90,7 +92,11 @@ def check_api_key():
 @app.route('/users', methods=['GET', 'POST'])
 def get_users():
     if request.method == 'POST':
-        data = request.get_json()
+        data = request.get_json(silent=True) or {}
+        if not all(data.get(k) for k in ('username', 'email', 'password')):
+            return {'error': "username, email et password sont obligatoires"}, 400
+        if User.query.filter((User.username == data['username']) | (User.email == data['email'])).first():
+            return {'error': "Nom d'utilisateur ou e-mail déjà utilisé"}, 409
         photo=data.get('photo')
         if not photo:
             avatar_dir = os.path.join(basedir, 'static', 'avatars')
@@ -109,7 +115,12 @@ def get_users():
             email=data['email']
         )
         db.session.add(new_user)
-        db.session.commit()
+        try:
+            db.session.commit()
+        except IntegrityError:
+            # Deux inscriptions simultanées avec le même nom : la contrainte d'unicité tranche
+            db.session.rollback()
+            return {'error': "Nom d'utilisateur ou e-mail déjà utilisé"}, 409
         return {'message': 'User created successfully'}, 201
     
     users = User.query.all()
@@ -231,32 +242,6 @@ def update_user_password(username):
     db.session.commit()
     return {'message': 'Password updated successfully'}, 200
 
-@app.after_request
-def _marquer_routes_obsoletes(response):
-    if request.path == '/etl/stravausers':
-        # Obsolète (ADR 0007) : renvoie les jetons de tous les utilisateurs en un seul appel.
-        # Gardée pour l'ancien script pipeline/ingestion/main.py, supprimée à l'étape M3.
-        response.headers['Deprecation'] = 'true'
-        response.headers['Link'] = '</internal/strava/athletes/{id}/token>; rel="successor-version"'
-    return response
-
-
-@app.route('/etl/stravausers', methods=['GET', 'PUT'])
-def list_strava_users():
-    app.logger.warning("Route obsolète /etl/stravausers appelée (%s) : utiliser /internal/strava/athletes/<id>/token", request.method)
-    if request.method == 'PUT':
-        data = request.get_json()
-        username = data.get('username')
-        user = User.query.filter_by(username=username).first()
-        if not user:
-            return jsonify({'error': 'User not found'}), 404
-        # L'ETL pilote lui-même le flag is_strava_connected (mark_connected=False).
-        update_strava_tokens(user, data, mark_connected=False)
-        return {'message': 'Strava data updated successfully'}, 200
-
-    return jsonify(list_connected_strava_users())
-
-
 @app.route('/internal/strava/athletes/<int:athlete_id>/token', methods=['POST'])
 def internal_strava_token(athlete_id):
     """Jeton d'accès valide pour un athlète (workers d'ingestion, jeton INTERNAL_API_TOKEN)."""
@@ -268,6 +253,29 @@ def internal_strava_token(athlete_id):
     response.status_code = status
     response.headers['Cache-Control'] = 'no-store'  # un jeton ne doit jamais être mis en cache
     return response
+
+
+@app.route('/internal/strava/sync/reserver', methods=['POST'])
+def internal_strava_sync_reserver():
+    """Un worker réserve un import d'historique à faire avancer (204 s'il n'y a rien)."""
+    data = request.get_json(silent=True) or {}
+    try:
+        tache = strava_sync.reserver(data.get('worker', ''), data.get('duree_s', 300), data.get('phases'))
+    except strava_sync.SyncErreur as e:
+        return {'error': e.message}, e.status
+    if tache is None:
+        return '', 204
+    return tache, 200
+
+
+@app.route('/internal/strava/sync/<int:athlete_id>', methods=['PUT'])
+def internal_strava_sync_avancer(athlete_id):
+    """Le worker qui détient la réservation enregistre sa progression (curseurs, compteurs, statut)."""
+    data = request.get_json(silent=True) or {}
+    try:
+        return strava_sync.avancer(athlete_id, data.get('worker', ''), data), 200
+    except strava_sync.SyncErreur as e:
+        return {'error': e.message}, e.status
 
 
 @app.route('/users/<username>/strava', methods=['GET', 'PUT', 'DELETE'])

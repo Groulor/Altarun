@@ -1,0 +1,6 @@
+# Dépendances pour lancer toute la suite de tests en local et en CI
+-r api/requirements.txt
+-r frontend/requirements.txt
+-r pipeline/ingestion/requirements.txt
+pytest
+fakeredis[lua]
