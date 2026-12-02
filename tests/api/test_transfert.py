@@ -79,6 +79,28 @@ def test_transfer_copies_everything(modules, source, target) -> None:
     engine.dispose()
 
 
+def test_plaintext_tokens_from_old_database_are_encrypted(modules, source, target) -> None:
+    """La base de production antérieure à M2 stocke les jetons Strava en clair."""
+    from database.chiffrement import est_chiffre
+
+    db, transfer, _ = modules
+    engine = create_engine(f"sqlite:///{source}")
+    with engine.begin() as c:
+        c.execute(text(
+            "update user set strava_access_token = 'acces-clair', strava_refresh_token = 'refresh-clair' where id = 1"
+        ))
+    engine.dispose()
+    transfer(str(source), target)
+    users = db.metadata.tables["user"]
+    engine = create_engine(target)
+    with engine.connect() as c:
+        brut = c.execute(text('select strava_access_token from "user" where id = 1')).scalar()
+        lu = c.execute(select(users.c.strava_access_token, users.c.strava_refresh_token).where(users.c.id == 1)).one()
+    engine.dispose()
+    assert est_chiffre(brut)
+    assert tuple(lu) == ("acces-clair", "refresh-clair")
+
+
 def test_transfer_refuses_non_empty_target(modules, source, target) -> None:
     _, transfer, TransfertError = modules
     transfer(str(source), target)
