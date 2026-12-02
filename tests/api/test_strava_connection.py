@@ -21,7 +21,11 @@ def test_tokens_are_never_returned(api_client, auth_headers, louis) -> None:
     body = api_client.get(f"/users/{louis}/strava", headers=auth_headers).get_data(as_text=True)
     assert "secret" not in body
     data = api_client.get(f"/users/{louis}/strava", headers=auth_headers).get_json()
-    assert data == {"is_strava_connected": True, "strava_id": 123456, "strava_expires_at": 2_000_000_000}
+    assert data == {
+        "is_strava_connected": True, "strava_id": 123456, "strava_expires_at": 2_000_000_000,
+        # La connexion lance l'import d'historique ; sa progression est visible
+        "import": {"statut": "resumes", "activites_importees": 0, "activites_enrichies": 0},
+    }
 
 
 def test_tokens_are_stored_encrypted(api_app, louis) -> None:

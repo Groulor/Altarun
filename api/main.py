@@ -22,6 +22,7 @@ from services.bigquery_service import (
     get_last_etl_executions,
 )
 from services.sport_profile import ProfileError, validate as validate_sport_profile
+from services import strava_sync
 from services.strava_tokens import JetonIndisponible, jeton_valide as jeton_strava_valide
 from services.strava_service import (
     disconnect_user as disconnect_strava_user,
@@ -279,6 +280,29 @@ def internal_strava_token(athlete_id):
     response.status_code = status
     response.headers['Cache-Control'] = 'no-store'  # un jeton ne doit jamais être mis en cache
     return response
+
+
+@app.route('/internal/strava/sync/reserver', methods=['POST'])
+def internal_strava_sync_reserver():
+    """Un worker réserve un import d'historique à faire avancer (204 s'il n'y a rien)."""
+    data = request.get_json(silent=True) or {}
+    try:
+        tache = strava_sync.reserver(data.get('worker', ''), data.get('duree_s', 300), data.get('phases'))
+    except strava_sync.SyncErreur as e:
+        return {'error': e.message}, e.status
+    if tache is None:
+        return '', 204
+    return tache, 200
+
+
+@app.route('/internal/strava/sync/<int:athlete_id>', methods=['PUT'])
+def internal_strava_sync_avancer(athlete_id):
+    """Le worker qui détient la réservation enregistre sa progression (curseurs, compteurs, statut)."""
+    data = request.get_json(silent=True) or {}
+    try:
+        return strava_sync.avancer(athlete_id, data.get('worker', ''), data), 200
+    except strava_sync.SyncErreur as e:
+        return {'error': e.message}, e.status
 
 
 @app.route('/users/<username>/strava', methods=['GET', 'PUT', 'DELETE'])
