@@ -38,6 +38,13 @@ def api_app():
     NOTE : le module ``api/main.py`` instancie l'app au moment de l'import, donc
     on ajoute ``api/`` à ``sys.path`` puis on importe.
     """
+    # L'API et le frontend ont chacun un paquet ``services`` : on vide le cache
+    # d'imports pour ne pas récupérer celui du frontend chargé par d'autres tests.
+    for name in list(sys.modules):
+        if name in ("main", "app") or name.split(".")[0] in ("services", "database"):
+            del sys.modules[name]
+    if str(API_DIR) in sys.path:
+        sys.path.remove(str(API_DIR))
     sys.path.insert(0, str(API_DIR))
     # On importe ici pour bénéficier des variables d'env définies plus haut.
     import main as api_main  # type: ignore[import-not-found]
