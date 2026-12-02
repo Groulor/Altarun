@@ -50,3 +50,14 @@ def test_legacy_etl_route_still_works_but_is_deprecated(api_client, auth_headers
     assert r.status_code == 200
     assert r.headers["Deprecation"] == "true"
     assert r.get_json()[0]["access_token"] == "acces-secret"
+
+
+def test_token_expiry_after_2038_is_stored(api_app_pg) -> None:
+    """Un epoch au-delà du 19 janvier 2038 ne tient pas sur 32 bits : Postgres le refusait."""
+    client = api_app_pg.test_client()
+    front = {"Authorization": "Bearer test-bearer-token"}
+    client.post("/users", headers=front, json={"username": "louis", "email": "l@t.fr", "password": "Motdepasse1!"})
+    r = client.put("/users/louis/strava", headers=front,
+                   json={"strava_id": 1, "access_token": "a", "expires_at": 4_102_444_800, "refresh_token": "r"})
+    assert r.status_code == 200
+    assert client.get("/users/louis/strava", headers=front).get_json()["strava_expires_at"] == 4_102_444_800
