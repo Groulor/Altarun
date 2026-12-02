@@ -1,8 +1,9 @@
 from flask import Flask, request, jsonify, send_file, abort
 import io
+import json
 import os
 from database.extensions import db
-from database.models import User, Club, Team, club_membership  # Importer les modèles pour qu'ils soient enregistrés
+from database.models import User, Club, Team, SportProfile, club_membership  # Importer les modèles pour qu'ils soient enregistrés
 from dotenv import load_dotenv
 from werkzeug.security import generate_password_hash, check_password_hash
 import random
@@ -16,6 +17,7 @@ from services.bigquery_service import (
     configure_credentials as configure_bigquery_credentials,
     get_last_etl_executions,
 )
+from services.sport_profile import ProfileError, validate as validate_sport_profile
 from services.strava_service import (
     disconnect_user as disconnect_strava_user,
     get_strava_payload,
@@ -134,10 +136,41 @@ def get_user(username):
         'is_strava_connected': user.is_strava_connected,
         'is_2fa_enabled': user.is_2fa_enabled,
         'is_admin': user.is_admin,
+        'sport_profile': _sport_profile_dict(user),
         'clubs': [{
         'id': c.id, 'name': c.name, 'admin': c.admin.username, 'members_count': c.members.count(), 'teams_count': len(c.teams), 'code': c.code, "is_private": c.is_private
         } for c in user.clubs]
     }
+
+def _sport_profile_dict(user):
+    """Profil sportif enregistré (avec sa date de mise à jour) ou None s'il n'a jamais été saisi."""
+    if not user.sport_profile:
+        return None
+    data = json.loads(user.sport_profile.data)
+    data['updatedAt'] = user.sport_profile.updated_at.date().isoformat()
+    return data
+
+
+@app.route('/users/<username>/sport-profile', methods=['GET', 'PUT'])
+def sport_profile(username):
+    user = User.query.filter_by(username=username).first()
+    if not user:
+        return {'error': 'User not found'}, 404
+    if request.method == 'PUT':
+        try:
+            data = validate_sport_profile(request.get_json(silent=True))
+        except ProfileError as e:
+            return {'error': str(e)}, 400
+        if user.sport_profile:
+            user.sport_profile.data = json.dumps(data)
+        else:
+            user.sport_profile = SportProfile(data=json.dumps(data))
+        db.session.commit()
+    profile = _sport_profile_dict(user)
+    if profile is None:
+        return {'error': 'Sport profile not set'}, 404
+    return profile, 200
+
 
 @app.route('/users/<username>/photo', methods=['GET'])
 def get_user_photo(username):

@@ -141,11 +141,11 @@
             function render() {
                 const p = P.get();
                 const rows = [
-                    ['Objectif de course', `${p.race.name} · ${P.frDate(p.race.date)} · ${hms(p.race.targetSec)}`],
+                    ['Objectif de course', p.race ? `${p.race.name} · ${P.frDate(p.race.date)} · ${hms(p.race.targetSec)}` : 'Aucune course prévue'],
                     ['Objectifs hebdomadaires', `Course ${fr(p.targets.Run)} km · Tennis ${fr(p.targets.Tennis)} h · Natation ${fr(p.targets.Swim)} h · Golf ${fr(p.targets.Golf)} h · Escalade ${fr(p.targets.RockClimbing)} h`],
                     ['Fréquence cardiaque', `Max ${p.hrMax} bpm · repos ${p.hrRest} bpm`],
                     ['Parcours de golf', `SR ${fr(p.golf.rating)} · slope ${p.golf.slope}`],
-                    ['Dernière mise à jour', P.frDate(p.updatedAt)],
+                    ['Dernière mise à jour', P.isSet() ? P.frDate(p.updatedAt) : 'Jamais : valeurs par défaut, à compléter'],
                 ];
                 box.replaceChildren(...rows.flatMap(([k, v]) => { const dt = document.createElement('dt'); dt.textContent = k; const dd = document.createElement('dd'); dd.textContent = v; dd.dataset.k = k; return [dt, dd]; }));
             }

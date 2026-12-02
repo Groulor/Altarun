@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Altarun - {% block title %}{% endblock %}</title>
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='images/Logo.svg') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
@@ -13,7 +14,8 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/glass.css') }}">
 </head>
-{% set name = first_name or current_user.id %}
+{% set raw_name = first_name or current_user.id %}
+{% set name = raw_name[:1] | upper ~ raw_name[1:] %}
 {% set parts = current_user.id.replace('_', ' ').replace('.', ' ').split() %}
 {% set initials = (name[:1] ~ (parts[1][:1] if parts|length > 1 else '')) | upper %}
 <body class="app-page {% block body_class %}{% endblock %}">
@@ -28,7 +30,9 @@
         <div id="app" class="app"
              data-settings-url="{{ url_for('settings') }}" data-logout-url="{{ url_for('logout') }}"
              data-coach-url="{{ url_for('coach') }}" data-clubs-url="{{ url_for('clubs') }}"
-             data-index-url="{{ url_for('index') }}" data-source="{{ url_for('dashboard_data') }}">
+             data-index-url="{{ url_for('index') }}" data-source="{{ url_for('dashboard_data') }}"
+             data-profile-url="{{ url_for('save_sport_profile') }}" data-strava-url="{{ strava_login_url or '' }}"
+             data-strava="{{ 'on' if is_strava_connected else 'off' }}" data-demo="{{ 'on' if demo_mode else 'off' }}">
 
             <!-- Barre du haut -->
             <header class="topbar">
@@ -91,6 +95,7 @@
     </div>
 
     {% block modals %}{% endblock %}
+    <script id="sport-profile-data" type="application/json">{{ (sport_profile if sport_profile is defined else none) | tojson }}</script>
     <script src="{{ url_for('static', filename='js/profile.js') }}"></script>
     <script src="{{ url_for('static', filename='js/metrics.js') }}"></script>
     <script src="{{ url_for('static', filename='js/scenery.js') }}"></script>

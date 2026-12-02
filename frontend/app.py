@@ -31,6 +31,12 @@ if not isThereASecretKey(): #Si pas de clef secrete (utilisée pour les sessions
 else :
     app.secret_key=getSecretKey() #Lire la clef dans le .env et l'enregistrer dans l'app
 
+@app.context_processor
+def inject_data_mode():
+    """``demo_mode`` : vrai quand le dashboard est servi par le jeu de démo (DASHBOARD_SOURCE=mock)."""
+    from services.dashboard_data import get_source
+    return {"demo_mode": get_source() == "mock"}
+
 # Gestion des utilisateurs avec Flask-Login
 login_manager = LoginManager()
 login_manager.init_app(app)
@@ -50,7 +56,8 @@ def settings():
     context = {}
     context["version"] = app.config["APP_VERSION"]
     context["strava_login_url"] = URL_LOGIN_STRAVA
-    infos = get_profile_info(current_user.id)
+    infos = get_profile_info(current_user.id) or {}
+    context["sport_profile"] = infos.get("sport_profile")
     context["is_admin"] = infos.get("is_admin", False)
     is_strava_connected = infos.get("is_strava_connected", False)
     
@@ -178,7 +185,8 @@ def two_fa():
 def index():
     context = {}
     context["version"] = app.config["APP_VERSION"]
-    infos = get_profile_info(current_user.id)
+    infos = get_profile_info(current_user.id) or {}
+    context["sport_profile"] = infos.get("sport_profile")
     context["is_admin"] = infos.get("is_admin", False)
     context["is_strava_connected"] = infos.get("is_strava_connected", False)
     context["strava_login_url"] = URL_LOGIN_STRAVA
@@ -201,7 +209,8 @@ def dashboard_data():
 @login_required
 def clubs():
     context = {"version": app.config["APP_VERSION"]}
-    infos = get_profile_info(current_user.id)
+    infos = get_profile_info(current_user.id) or {}
+    context["sport_profile"] = infos.get("sport_profile")
     clubs = infos.get("clubs", [])
     # Statistiques simples
     context["clubs"] = clubs
@@ -271,12 +280,22 @@ def clubs():
 def coach():
     context = {}
     context["version"] = app.config["APP_VERSION"]
-    infos = get_profile_info(current_user.id)
+    infos = get_profile_info(current_user.id) or {}
+    context["sport_profile"] = infos.get("sport_profile")
     context["is_admin"] = infos.get("is_admin", False)
     context["is_strava_connected"] = infos.get("is_strava_connected", False)
     context["strava_login_url"] = URL_LOGIN_STRAVA
     context["first_name"] = infos.get("first_name", "")
     return render_template('coach.html', **context)
+
+@app.route('/profile/sport', methods=['POST'])
+@login_required
+def save_sport_profile():
+    """Enregistre le profil sportif (JSON, jeton CSRF dans l'en-tête X-CSRFToken)."""
+    ok, result = update_sport_profile(current_user.id, request.get_json(silent=True))
+    if ok:
+        return jsonify(result)
+    return jsonify({"error": result}), 400
 
 @app.route('/logout')
 @login_required

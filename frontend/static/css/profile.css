@@ -53,6 +53,7 @@
     color-scheme: dark;
 }
 .prof-input:focus { outline: none; border-color: var(--color-primary); }
+.prof-hint { margin: -4px 0 10px; font-size: 12px; color: var(--color-text-secondary); }
 .prof-derived { margin: 10px 0 0; font-size: 13px; color: var(--color-text-secondary); }
 .prof-derived strong { color: var(--color-text-primary); }
 .prof-error { margin: 10px 20px 0; padding: 8px 12px; border-radius: 8px; background: var(--color-error-bg); color: var(--color-error-light); font-size: 13px; }
