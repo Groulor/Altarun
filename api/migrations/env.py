@@ -17,7 +17,8 @@ from database.extensions import db
 
 config = context.config
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # Garde les journaux de l'application (bootstrap, transfert) actifs
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = db.metadata
 

@@ -47,4 +47,5 @@ def prepare_database(url: str | None = None) -> str:
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s : %(message)s")
+    log.setLevel(logging.INFO)  # Alembic remonte le niveau du journal racine à WARNING
     log.info(prepare_database())
