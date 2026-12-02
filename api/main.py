@@ -20,6 +20,7 @@ from services.bigquery_service import (
     get_last_etl_executions,
 )
 from services.sport_profile import ProfileError, validate as validate_sport_profile
+from services.strava_tokens import JetonIndisponible, jeton_valide as jeton_strava_valide
 from services.strava_service import (
     disconnect_user as disconnect_strava_user,
     get_strava_payload,
@@ -243,6 +244,19 @@ def list_strava_users():
         return {'message': 'Strava data updated successfully'}, 200
 
     return jsonify(list_connected_strava_users())
+
+
+@app.route('/internal/strava/athletes/<int:athlete_id>/token', methods=['POST'])
+def internal_strava_token(athlete_id):
+    """Jeton d'accès valide pour un athlète (workers d'ingestion, jeton INTERNAL_API_TOKEN)."""
+    try:
+        body, status = jeton_strava_valide(athlete_id), 200
+    except JetonIndisponible as e:
+        body, status = {'error': e.message}, e.status
+    response = jsonify(body)
+    response.status_code = status
+    response.headers['Cache-Control'] = 'no-store'  # un jeton ne doit jamais être mis en cache
+    return response
 
 
 @app.route('/users/<username>/strava', methods=['GET', 'PUT', 'DELETE'])
