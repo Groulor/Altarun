@@ -5,7 +5,7 @@ description = "Application Altarun : pipeline data Strava + webapp communautaire
 requires-python = ">=3.10"
 
 # ---------------------------------------------------------------------------
-# Ruff — linter + formatter Python
+# Ruff : linter + formatter Python
 # ---------------------------------------------------------------------------
 [tool.ruff]
 line-length = 100
@@ -26,7 +26,7 @@ extend-exclude = [
 select = ["E", "W", "F", "I", "B", "UP", "SIM", "C4", "RUF"]
 ignore = [
     "E501",   # line-too-long (géré par le formatter, pas en strict)
-    "B008",   # function call in default argument — courant avec Flask (datetime.utcnow)
+    "B008",   # function call in default argument : courant avec Flask (datetime.utcnow)
 ]
 
 [tool.ruff.lint.per-file-ignores]

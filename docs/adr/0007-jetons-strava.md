@@ -12,6 +12,7 @@ Aujourd'hui, les jetons Strava (accès et rafraîchissement) sont stockés en cl
 - **Chiffrement au repos** avec Fernet (AES-128 + HMAC). La clé est fournie par variable d'environnement, jamais dans le dépôt ni dans les journaux, et sa rotation est possible grâce à `MultiFernet`.
 - **Une route interne `POST /internal/strava/athletes/<athlete_id>/token`** renvoie un jeton d'accès **valide pour un seul athlète**. Elle le rafraîchit si besoin, sous verrou de ligne (`SELECT … FOR UPDATE`).
 - **La route `GET /etl/stravausers` est supprimée** une fois les workers en place.
+- **Le jeton n'est jamais journalisé**, conformément aux règles de sécurité de `CONTRIBUTING.md`.
 
 ## Alternatives écartées
 - **Donner aux workers un accès direct à la base des jetons.** Cela multiplie les composants qui détiennent la clé de chiffrement.

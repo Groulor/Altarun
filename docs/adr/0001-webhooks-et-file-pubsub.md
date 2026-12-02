@@ -4,8 +4,8 @@
 - **Date** : 2026-12-02
 
 ## Contexte
-Le script actuel (`StravaProject-ELT/ingestion/main.py`) est lancé périodiquement et interroge Strava pour chaque utilisateur, qu'il ait fait du sport ou non.
-- **Il gaspille du quota.** Avec 1 000 utilisateurs et un passage par heure, il faut 24 000 appels par jour pour ne trouver, la plupart du temps, rien de nouveau. Le quota de lecture par défaut est de 1 000 appels par jour.
+Le script actuel (`pipeline/ingestion/main.py`) est lancé périodiquement et interroge Strava pour chaque utilisateur, qu'il ait fait du sport ou non.
+- **Il gaspille du quota.** Avec 1 000 utilisateurs et un passage par heure, il faut 24 000 appels par jour pour ne trouver, la plupart du temps, rien de nouveau. Le quota de lecture accordé à Altarun est de 3 000 appels par jour.
 - **Il ralentit avec le nombre d'utilisateurs**, car il les traite un par un.
 - **Il ignore les modifications et les suppressions.**
 
@@ -16,7 +16,7 @@ Un **récepteur** dédié valide l'événement et le publie dans **Google Pub/Su
 - Le récepteur ne fait aucun appel externe autre que la publication.
 - Chaque message porte une clé d'idempotence `object_id:aspect_type:event_time`.
 - Les workers sont sans état : on en ajoute ou on en retire sans coordination.
-- Un rattrapage nocturne léger couvre les événements perdus quand notre serveur est indisponible plus longtemps que les tentatives de Strava.
+- Un rattrapage couvre les événements perdus quand notre serveur est indisponible plus longtemps que les tentatives de Strava. Il est lancé après chaque indisponibilité détectée, et une fois par semaine par sécurité.
 
 ## Alternatives écartées
 - **Garder un script planifié, plus fréquent ou parallélisé.** Le coût en quota croît avec le nombre d'utilisateurs, pas avec le nombre de séances, et le délai reste celui de la période.

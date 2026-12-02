@@ -18,8 +18,11 @@ Altarun-app/
 ├── pyproject.toml    # Configuration Ruff (lint/format) + pytest
 ├── tests/            # Tests pytest
 ├── docs/             # Architecture cible (docs/architecture) et notes de décision (docs/adr)
+├── pipeline/         # Pipeline de données : ingestion Strava (Python) et transformation (dbt)
+└── CONTRIBUTING.md   # Conventions et guide de développement
 ```
 
+Conventions, architecture du code et règles à respecter : [`CONTRIBUTING.md`](./CONTRIBUTING.md).
 
 Architecture cible du pipeline de données (webhooks Strava, Pub/Sub, BigQuery, dbt, Dagster, Postgres) : [`docs/architecture`](./docs/architecture/README.md), avec une note par décision dans [`docs/adr`](./docs/adr/README.md).
 
@@ -119,16 +122,9 @@ Voir [`.env.example`](./.env.example) pour la liste complète et les explication
 | `MAIL_USERNAME` / `MAIL_PASSWORD` | API | Gmail SMTP pour le reset de mot de passe |
 | `APP_URL` / `API_URL` / `APP_PUBLIC_URL` | les deux | URLs des services |
 
+## Un seul dépôt
 
-
-
-- `backend-expert` : Flask, SQLAlchemy, sécurité API, BigQuery.
-- `frontend-expert` : Jinja2, CSS, Strava OAuth, Flask-Login.
-- `devops-expert` : Docker, gunicorn, déploiement.
-
-## Branches
-
-`main` (intégration), `dev_louis`, `dev_aurel`, `ajout-cartes`, `dev-noms-onglets`, `menu-retractable`.
+Ce dépôt regroupe depuis décembre 2026 l'application (`api/`, `frontend/`) et le pipeline de données (`pipeline/`, anciennement le dépôt StravaProject-ELT), avec l'historique complet des deux. Le choix est expliqué dans [ADR 0009](./docs/adr/0009-un-seul-depot.md).
 
 ## Licence
 

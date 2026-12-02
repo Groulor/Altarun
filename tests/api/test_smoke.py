@@ -1,4 +1,4 @@
-"""Smoke tests — vérifient que l'API démarre et que l'auth Bearer fonctionne."""
+"""Smoke tests : vérifient que l'API démarre et que l'auth Bearer fonctionne."""
 
 from __future__ import annotations
 

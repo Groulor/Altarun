@@ -36,3 +36,4 @@ pytest tests/api/test_smoke.py::test_unauthenticated_request_is_rejected
 - Utiliser les fixtures de `conftest.py` (notamment `api_client` et `auth_headers`).
 - Pour les tests qui touchent la DB : utiliser une base SQLite temporaire (cf. fixture `api_app`).
 
+Les tests fournis ici sont des **squelettes minimaux** : ils servent à vérifier que la structure marche. À compléter au fur et à mesure que le projet grandit.

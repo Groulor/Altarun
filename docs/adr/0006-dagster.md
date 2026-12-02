@@ -7,7 +7,7 @@
 Plusieurs traitements par lots doivent s'enchaîner :
 - `dbt build` quand de nouvelles données brutes sont arrivées ;
 - la copie vers Postgres seulement si les tests dbt passent ;
-- le rattrapage nocturne ;
+- le rattrapage (hebdomadaire, et après une indisponibilité du récepteur) ;
 - les contrôles de cohérence.
 
 Aujourd'hui, dbt est lancé par un conteneur `dbt run`, sans dépendances explicites, sans historique d'exécution ni lignage visible.
@@ -17,7 +17,7 @@ Aujourd'hui, dbt est lancé par un conteneur `dbt run`, sans dépendances explic
 - chaque modèle dbt devient un *asset*, et le lignage brut → staging → marts → Postgres est visible dans l'interface ;
 - un *sensor* déclenche le build incrémental quand de nouvelles lignes brutes existent, au plus toutes les 5 minutes ;
 - les *asset checks* bloquent la copie vers Postgres si un test échoue ;
-- un *schedule* lance le rattrapage nocturne.
+- un *schedule* lance le rattrapage hebdomadaire, et un *sensor* le déclenche après une indisponibilité du récepteur.
 
 ## Alternatives écartées
 - **Airflow.** C'est la référence historique, mais il est plus lourd à opérer (planificateur, base de métadonnées, workers) et pensé en tâches plutôt qu'en données. Le lignage des modèles dbt y est moins naturel.

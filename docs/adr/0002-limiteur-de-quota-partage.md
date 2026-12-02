@@ -5,7 +5,7 @@
 
 ## Contexte
 Le quota de l'API Strava est compté **par application** :
-- par défaut, 100 lectures par 15 minutes et 1 000 par jour ;
+- limites accordées à Altarun : 300 lectures par 15 minutes et 3 000 par jour, pour 999 athlètes au maximum (contre 100 et 1 000 pour une application standard) ;
 - les fenêtres se réinitialisent à 0, 15, 30 et 45 minutes, et à minuit UTC ;
 - l'usage est renvoyé dans les en-têtes `X-ReadRateLimit-Usage` ;
 - un dépassement renvoie une erreur 429.
@@ -17,9 +17,10 @@ Tous les appels ne se valent pas. Une séance faite ce matin doit apparaître vi
 ## Décision
 - **Un compteur unique dans Redis**, partagé par tous les workers : un jeton est consommé avant chaque appel, via un script Lua atomique par fenêtre de 15 min et par jour. Après chaque réponse, le compteur est **recalé** sur les en-têtes de Strava, qui fait foi.
 - **Trois files Pub/Sub** : `strava-events` (séances du jour), `strava-enrich` (zones cardio), `strava-backfill` (historiques).
+- Une quatrième file, `strava-backfill-detail`, n'est servie que sur le quota inutilisé du soir ([ADR 0008](0008-historique-progressif.md)).
 - **Une réserve par priorité** dans chaque fenêtre de 15 min. La file d'historique s'arrête quand il reste moins de 40 % du quota de la fenêtre, et la file d'enrichissement sous 20 %. La file des séances du jour peut tout consommer.
 - **Sur un 429**, le message est rendu à la file avec un délai jusqu'à la prochaine fenêtre (`modifyAckDeadline`), sans compter comme un échec.
-- **Les limites viennent de la configuration**, pas du code. Le même code tourne avec les limites par défaut, avec celles accordées par Strava, et avec le simulateur.
+- **Les limites viennent de la configuration**, pas du code. Le même code tourne avec les limites accordées, avec des limites réduites en recette, et avec le simulateur.
 
 ## Alternatives écartées
 - **Une limite fixe par worker** (exemple : 1 appel par seconde). Elle sous-utilise le quota quand un seul worker tourne, et le dépasse quand on en ajoute.

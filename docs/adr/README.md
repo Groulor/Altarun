@@ -12,5 +12,6 @@ Une note par choix structurant : le contexte, la décision, les alternatives éc
 | [0006](0006-dagster.md) | Dagster pour orchestrer dbt et la copie vers Postgres | Proposée |
 | [0007](0007-jetons-strava.md) | Jetons Strava chiffrés et délivrés un par un | Proposée |
 | [0008](0008-historique-progressif.md) | Import de l'historique en deux temps : résumé complet, détail récent | Acceptée |
+| [0009](0009-un-seul-depot.md) | Un seul dépôt pour l'application et le pipeline de données | Acceptée |
 
 Modèle pour une nouvelle note : [`modele.md`](modele.md).

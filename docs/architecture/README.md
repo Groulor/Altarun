@@ -35,7 +35,7 @@ Ce sont les cibles mesurées pendant les tests de charge, à faire figurer dans 
 flowchart LR
     U[Utilisateur] -->|OAuth Strava| APP[Front Flask]
     APP -->|jetons| API[(API Flask + SQLite)]
-    CRON[Script ingestion<br/>StravaProject-ELT] -->|GET /etl/stravausers<br/>tous les jetons| API
+    CRON[Script ingestion<br/>pipeline/ingestion] -->|GET /etl/stravausers<br/>tous les jetons| API
     CRON -->|/athlete/activities<br/>utilisateur par utilisateur| STRAVA[(API Strava)]
     CRON -->|load job WRITE_APPEND| RAW[(BigQuery<br/>strava_data.raw_activities)]
     RAW --> DBT[dbt : vue all_activities]
@@ -43,7 +43,7 @@ flowchart LR
     APP -. démo .-> MOCK[fct_activities.json]
 ```
 
-Le script `ingestion/main.py` (dépôt StravaProject-ELT) est lancé périodiquement :
+Le script `pipeline/ingestion/main.py` (ex-dépôt StravaProject-ELT, regroupé ici, voir [ADR 0009](../adr/0009-un-seul-depot.md)) est lancé périodiquement :
 1. il récupère tous les utilisateurs et leurs jetons ;
 2. pour chacun, il lit la date de sa dernière activité dans BigQuery ;
 3. il demande à Strava les activités plus récentes et les ajoute à `raw_activities`.
@@ -71,7 +71,7 @@ Elles sont relevées dans le code actuel et justifient la refonte.
 ```mermaid
 flowchart LR
     SH[Webhooks Strava] -->|événement| RECV[Récepteur<br/>de webhooks]
-    RECV -->|publie| PS[[Pub/Sub<br/>3 files par priorité]]
+    RECV -->|publie| PS[[Pub/Sub<br/>4 files par priorité]]
     PS --> WORK[Workers × N]
     WORK <-->|détail, zones,<br/>historique| SAPI[(API Strava)]
     WORK -.->|quota partagé| REDIS[(Redis)]
@@ -138,7 +138,7 @@ sequenceDiagram
 ```
 
 - **Plus d'historique perdu (corrige F1).** Le curseur est sauvegardé après chaque page. Une interruption (panne, quota épuisé) reprend exactement là où elle s'était arrêtée.
-- **Import progressif** ([ADR 0008](../adr/0008-historique-progressif.md)). Tout l'historique arrive en version résumé (3 appels pour 600 séances). Le détail (calories, zones cardio) n'est demandé que pour les 26 dernières semaines, en priorité basse. Le tableau de bord est utilisable dès la fin de la première phase.
+- **Import progressif** ([ADR 0008](../adr/0008-historique-progressif.md)). Tout l'historique arrive en version résumé (3 appels pour 600 séances). Les zones cardio ne sont demandées que pour les 26 dernières semaines (1 appel par séance), en priorité basse. Le détail des séances plus anciennes (calories, records d'entraînement) est récupéré le soir sur le quota inutilisé. Le tableau de bord est utilisable dès la fin de la première phase.
 
 ### 4.2 Nouvelle séance
 
@@ -175,22 +175,30 @@ L'activité est visible dans l'app après le prochain cycle Dagster, sans attend
 | `activity` / `delete` | On écrit une version « supprimée » (tombstone) ; dbt la retire des marts. | 0 |
 | `athlete` / `update` avec `authorized: false` | Révocation : jetons effacés, suppression des données de l'athlète dans BigQuery et Postgres (RGPD). | 0 |
 
-### 4.4 Rattrapage nocturne
+### 4.4 Rattrapage
 
-Strava réessaie un webhook 3 fois au maximum. Si notre serveur est indisponible plus longtemps, l'événement est perdu. Chaque nuit, Dagster lance donc un rattrapage léger : pour chaque athlète actif, un appel `GET /athlete/activities?after=<dernière séance connue − 48 h>`. Les activités manquantes sont publiées comme des créations, et l'idempotence évite les doublons.
+Strava réessaie un webhook 3 fois au maximum. Si notre serveur est indisponible plus longtemps, l'événement est perdu. Dagster lance donc un rattrapage, qui pour chaque athlète concerné fait un appel `GET /athlete/activities?after=<dernière séance connue − 48 h>`. Les activités manquantes sont publiées comme des créations, et l'idempotence évite les doublons.
+
+Il est déclenché dans deux cas :
+- **après une indisponibilité détectée du récepteur** (trou dans ses battements de cœur), pour les seuls athlètes actifs pendant la fenêtre ;
+- **une fois par semaine** pour tous, par sécurité.
+
+Un rattrapage quotidien coûterait 1 appel par athlète et par jour, soit autant que les séances elles-mêmes. La version hebdomadaire coûte 7 fois moins.
 
 ## 5. Le quota Strava, ressource rare
 
-### Limites par défaut d'une application Strava
+### Limites accordées à Altarun par Strava
 
 | Limite | Par 15 minutes | Par jour |
 |---|---|---|
-| Toutes requêtes | 200 | 2 000 |
-| Lecture (non-upload), celle qui nous concerne | 100 | 1 000 |
+| Toutes requêtes | 600 | 6 000 |
+| Lecture (non-upload), celle qui nous concerne | **300** | **3 000** |
+| Capacité | **999 athlètes** | |
 
+Pour comparaison, une application Strava standard a droit à 100 lectures par 15 min et 1 000 par jour.
 - Les fenêtres se réinitialisent à 0, 15, 30 et 45 minutes de chaque heure, et à minuit UTC pour le jour.
 - L'usage courant est renvoyé dans les en-têtes `X-ReadRateLimit-Usage` et `X-RateLimit-Usage`.
-- Les limites peuvent être augmentées sur demande à Strava, comme la capacité en nombre d'athlètes.
+- Le quota non consommé dans la journée est perdu.
 
 ### Coût par opération
 
@@ -199,29 +207,37 @@ Strava réessaie un webhook 3 fois au maximum. Si notre serveur est indisponible
 | Nouvelle séance (détail + zones cardio) | 2 |
 | Modification, suppression, révocation | 0 |
 | Historique d'un nouvel utilisateur (600 séances, dont 100 sur 26 semaines) | 3 pages + 100 enrichissements ≈ **103** |
-| Rattrapage nocturne | 1 par athlète actif |
+| Rattrapage hebdomadaire | 1 par athlète et par semaine, soit 0,14 par jour |
 
 ### Besoin selon le nombre d'utilisateurs
 
 Hypothèses : 0,6 séance par jour et par utilisateur, et 2 % de nouveaux utilisateurs par jour.
 
-| Utilisateurs | Séances par jour | Appels par jour (séances + historiques + rattrapage) | Quota lecture par défaut (1 000/j) |
-|---|---|---|---|
-| 100 | 60 | 120 + 206 + 100 ≈ **430** | suffisant |
-| 1 000 | 600 | 1 200 + 2 060 + 1 000 ≈ **4 300** | insuffisant (×4,3) |
-| 5 000 | 3 000 | 6 000 + 10 300 + 5 000 ≈ **21 300** | insuffisant (×21) |
+| Utilisateurs | Appels par jour (séances + historiques + rattrapage) | Part du quota accordé (3 000/j) |
+|---|---|---|
+| 100 | 120 + 206 + 14 ≈ **340** | 11 % |
+| 999 (capacité maximale) | 1 199 + 2 060 + 143 ≈ **3 400** | 113 % les jours d'arrivées, 45 % sans arrivées |
+| 5 000 (simulé, au-delà de la capacité) | 6 000 + 10 300 + 714 ≈ **17 000** | 570 % |
+
+Ce que ces chiffres disent :
+- **Jusqu'à la capacité de 999 athlètes, le régime courant tient** avec plus de la moitié du quota libre. Seuls les jours de nombreuses arrivées dépassent, et ce sont les historiques qui attendent.
+- **Arrivée massive** (les 999 athlètes en une fois) :
+  - les résumés de tout l'historique coûtent 999 × 3 ≈ 3 000 appels, donc tous les tableaux de bord sont utilisables en un jour ;
+  - l'enrichissement des 26 semaines, environ 100 000 appels, s'étale sur le quota restant, environ 1 650 par jour. Les 6 dernières semaines, celles qui comptent pour la fatigue, sont enrichies en premier, en environ 2 semaines pour tout le monde. Les 26 semaines complètes prennent environ 2 mois.
+- **À 5 000 utilisateurs**, scénario joué par le simulateur, le quota est dépassé de 5,7 fois. C'est la démonstration que le système se dégrade sans rien perdre, et la base chiffrée d'une demande de hausse à Strava.
 
 Conséquences sur la conception ([ADR 0002](../adr/0002-limiteur-de-quota-partage.md)) :
 
 - **Un seul compteur pour toute l'application.** Il est partagé par tous les workers dans Redis et recalé sur les en-têtes de chaque réponse Strava. Ajouter des workers n'augmente pas le débit vers Strava, cela augmente seulement la vitesse de traitement du reste.
-- **Trois files par priorité** :
+- **Quatre files par priorité** :
   1. `strava-events` : séances du jour ;
   2. `strava-enrich` : zones cardio ;
-  3. `strava-backfill` : historiques.
+  3. `strava-backfill` : historiques ;
+  4. `strava-backfill-detail` : détail des anciennes séances, uniquement sur le quota inutilisé du soir ([ADR 0008](../adr/0008-historique-progressif.md)).
 
   Quand le quota est bas, seule la file prioritaire est servie. Les historiques attendent, mais les séances du jour passent toujours.
 - **Le système se dégrade sans rien perdre.** Une saturation allonge les délais mais ne perd rien : Pub/Sub conserve les messages, et l'interface affiche « import en cours, x % ».
-- **Les limites ne sont pas codées en dur**, elles sont lues dans la configuration. Le même code tourne avec les limites par défaut, avec celles accordées par Strava, et avec le simulateur des tests de charge.
+- **Les limites ne sont pas codées en dur**, elles sont lues dans la configuration. Le même code tourne avec les limites accordées (300 / 3 000), avec des limites réduites en recette, et avec le simulateur des tests de charge.
 
 ## 6. Stockage et modèle de données
 
@@ -282,7 +298,7 @@ Dagster ([ADR 0006](../adr/0006-dagster.md)) pilote la partie « lots » :
 |---|---|
 | `dbt build` incrémental (`fct_activities+`) | Capteur : nouvelles lignes brutes depuis le dernier passage, au plus toutes les 5 min |
 | Copie des marts modifiés vers Postgres | Après chaque `dbt build` réussi |
-| Rattrapage nocturne | Tous les jours à 3 h |
+| Rattrapage | Chaque dimanche à 3 h, et après une indisponibilité détectée du récepteur |
 | Contrôles de qualité (tests dbt, cohérence BigQuery / Postgres) | Après chaque build ; une alerte bloque la copie si un test échoue |
 
 La partie « temps réel » (webhooks, workers) ne dépend pas de Dagster : une panne de l'orchestrateur retarde l'affichage, mais n'empêche pas la collecte.
@@ -344,18 +360,20 @@ Chaque étape est livrable seule et ne casse pas la précédente.
 |---|---|---|
 | M1 | Postgres + Alembic, migration des données SQLite | F9 |
 | M2 | Jetons chiffrés, route interne « jeton d'un athlète », suppression de `GET /etl/stravausers` | F3, F4 |
-| M3 | Table brute versionnée, workers + limiteur de quota, import d'historique avec curseur (le script actuel est remplacé) | F1, F2, F7 |
-| M4 | Récepteur de webhooks + abonnement Strava, files Pub/Sub, rattrapage nocturne | F5 |
+| M3 | Table brute versionnée, workers + limiteur de quota, import d'historique avec curseur (remplace `pipeline/ingestion/main.py`) | F1, F2, F7 |
+| M4 | Récepteur de webhooks + abonnement Strava, files Pub/Sub, rattrapage | F5 |
 | M5 | dbt : staging dédoublonné, `fct_activities` sous contrat, tests ; Dagster | F6, F8 |
 | M6 | Copie vers Postgres, route `/athletes/<id>/activities`, cache Redis, `DASHBOARD_SOURCE=bigquery` en recette | |
 | M7 | Simulateur Strava, tests de charge, tableaux de bord Grafana | |
 
 ## 14. Décisions de l'équipe
 
+Toutes les questions ouvertes sont tranchées.
+
 | # | Question | Décision (2 décembre 2026) |
 |---|---|---|
-| 1 | Où vit le code d'ingestion ? | **Ouverte** : regroupement en un seul dépôt recommandé (le contrat `fct_activities` est partagé par dbt, l'API et le front), à confirmer par l'équipe. |
+| 1 | Où vit le code d'ingestion ? | **Un seul dépôt.** Le pipeline rejoint l'app dans `pipeline/`, historique conservé ([ADR 0009](../adr/0009-un-seul-depot.md)). |
 | 2 | Délai d'affichage cible | **10 min acceptées.** Pas de chemin rapide vers Postgres ([ADR 0004](../adr/0004-postgres-pour-servir.md) acceptée). |
 | 3 | Profondeur de l'enrichissement | **Zones cardio sur 26 semaines.** L'historique complet (résumés) sert au Coach IA ; les records sur l'entraînement viennent d'un enrichissement d'appoint des courses à pied, sur le quota inutilisé ([ADR 0008](../adr/0008-historique-progressif.md) acceptée). |
-| 4 | Limites à demander à Strava | **À vérifier** dans le tableau de bord API de l'application : la capacité en athlètes doit couvrir les testeurs réels. Les milliers d'utilisateurs sont joués par le simulateur, sans demande à Strava. |
+| 4 | Limites Strava | **Déjà accordées** : 300 lectures par 15 min, 3 000 par jour, 999 athlètes. Suffisant jusqu'à la capacité maximale (section 5). Au-delà, les milliers d'utilisateurs sont joués par le simulateur. |
 | 5 | Grafana sur BigQuery | **Non.** Grafana sert uniquement à la supervision (Prometheus). La vue `all_activities` et les tableaux de bord Grafana sur BigQuery sont retirés à l'étape M5. |
