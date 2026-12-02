@@ -46,17 +46,22 @@ def api_app():
     if str(API_DIR) in sys.path:
         sys.path.remove(str(API_DIR))
     sys.path.insert(0, str(API_DIR))
+    # Base en mémoire, fixée AVANT l'import : Flask-SQLAlchemy crée son moteur à
+    # l'initialisation de l'app, une modification de la config après coup est ignorée
+    # (les tests écrivaient alors dans la base locale api/instance/ et la vidaient).
+    os.environ["DATABASE_URL"] = "sqlite://"
     # On importe ici pour bénéficier des variables d'env définies plus haut.
     import main as api_main  # type: ignore[import-not-found]
 
     api_main.app.config["TESTING"] = True
-    api_main.app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///:memory:"
 
     with api_main.app.app_context():
+        assert str(api_main.db.engine.url) == "sqlite://", "les tests ne doivent jamais toucher une vraie base"
         api_main.db.create_all()
         yield api_main.app
         api_main.db.session.remove()
         api_main.db.drop_all()
+    os.environ.pop("DATABASE_URL", None)
 
 
 @pytest.fixture
