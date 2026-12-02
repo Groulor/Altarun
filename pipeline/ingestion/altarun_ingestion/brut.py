@@ -10,7 +10,7 @@ Deux destinations interchangeables :
 - ``EcrivainBigQuery`` : Storage Write API, flux par défaut (écriture en continu, hors
   quota des load jobs).
 
-Le schéma fait foi dans ``pipeline/schemas/strava_activity_versions.json`` (utilisé aussi
+Le schéma fait foi dans ``pipeline/ingestion/schemas/strava_activity_versions.json`` (utilisé aussi
 par Terraform pour créer la table).
 """
 
@@ -24,7 +24,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Protocol
 
-SCHEMA_PATH = Path(__file__).resolve().parents[2] / "schemas" / "strava_activity_versions.json"
+SCHEMA_PATH = Path(__file__).resolve().parents[1] / "schemas" / "strava_activity_versions.json"
 TABLE = "strava_activity_versions"
 SORTES = {"summary", "detail", "zones", "update", "delete"}
 SOURCES = {"historique", "enrichissement", "detail_soir", "webhook", "rattrapage"}

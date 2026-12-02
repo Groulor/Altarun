@@ -5,6 +5,7 @@ networks:
 
 volumes:
   altarun_pgdata: # Données Postgres : survivent aux reconstructions des conteneurs
+  altarun_raw_local: # Données brutes en fichiers, si l'ingestion écrit en local
 
 services:
   altarun_db:
@@ -26,6 +27,53 @@ services:
     networks:
       local-network:
         ipv4_address: 172.20.10.4
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  altarun_redis:
+    image: redis:7-alpine
+    container_name: altarun_redis
+    restart: unless-stopped
+    # Compteurs de quota Strava : éphémères par nature (fenêtres de 15 min et du jour),
+    # aucune persistance utile. Au redémarrage, ils sont recalés sur les en-têtes de Strava.
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      local-network:
+        ipv4_address: 172.20.10.5
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Workers d'ingestion Strava (étape M3). Sans nom de conteneur ni adresse fixe pour
+  # pouvoir en lancer plusieurs : docker compose up -d --scale altarun_ingestion=3
+  altarun_ingestion:
+    build: ./pipeline/ingestion
+    restart: unless-stopped
+    env_file:
+      - pipeline/ingestion/.env
+    environment:
+      API_URL: http://altarun_api:5000
+      REDIS_URL: redis://altarun_redis:6379/0
+    volumes:
+      - altarun_raw_local:/app/donnees # utilisé seulement si ECRIVAIN_BRUT=local
+    depends_on:
+      altarun_api:
+        condition: service_started
+      altarun_redis:
+        condition: service_healthy
+    stop_grace_period: 60s # le temps de finir la page en cours et de libérer la tâche
+    networks:
+      - local-network
     logging:
       driver: "json-file"
       options:
