@@ -1,0 +1,359 @@
+# Altarun : architecture cible
+
+> Statut : **proposition à valider en équipe** (PR « Architecture cible »).
+> Les choix structurants sont détaillés et justifiés dans les notes de décision de [`docs/adr/`](../adr/README.md).
+
+## 1. Objectif et contraintes
+
+Altarun récupère les activités Strava de ses utilisateurs, les transforme dans un entrepôt de données et les restitue dans une application web : tableau de bord, Coach IA, clubs.
+
+Le projet est pédagogique, mais l'architecture est conçue **comme pour plusieurs milliers d'utilisateurs**. La montée en charge fait partie du sujet et sera démontrée par des tests de charge (section 12).
+
+### Principes
+
+1. **Strava n'est jamais appelé quand un utilisateur ouvre l'app.** Tout ce qu'il voit vient de nos serveurs.
+2. **L'historique est récupéré une seule fois**, puis seules les nouveautés arrivent, poussées par Strava (webhooks).
+3. **Une donnée reçue n'est jamais perdue ni comptée deux fois.** On peut rejouer n'importe quelle étape sans rien casser (idempotence).
+4. **Chaque outil fait ce pour quoi il est fait** : BigQuery pour l'analyse, Postgres pour servir l'app, Redis pour le cache et les compteurs.
+5. **Le quota de l'API Strava est la ressource rare.** Toute l'ingestion est organisée autour de lui.
+
+### Objectifs de service
+
+Ce sont les cibles mesurées pendant les tests de charge, à faire figurer dans le rapport.
+
+| Indicateur | Cible |
+|---|---|
+| Accusé de réception d'un webhook Strava | p99 < 300 ms (Strava exige moins de 2 s) |
+| Délai entre la fin d'une séance et son affichage dans l'app | p95 < 10 min |
+| Chargement des données du tableau de bord (`/dashboard/data`) | p95 < 300 ms en cache, < 800 ms hors cache |
+| Perte d'événements Strava | 0 (rejeu possible pendant 7 jours) |
+| Import d'un historique complet | borné par le quota Strava, progression visible par l'utilisateur |
+
+## 2. L'existant
+
+```mermaid
+flowchart LR
+    U[Utilisateur] -->|OAuth Strava| APP[Front Flask]
+    APP -->|jetons| API[(API Flask + SQLite)]
+    CRON[Script ingestion<br/>StravaProject-ELT] -->|GET /etl/stravausers<br/>tous les jetons| API
+    CRON -->|/athlete/activities<br/>utilisateur par utilisateur| STRAVA[(API Strava)]
+    CRON -->|load job WRITE_APPEND| RAW[(BigQuery<br/>strava_data.raw_activities)]
+    RAW --> DBT[dbt : vue all_activities]
+    DBT --> GRAF[Grafana]
+    APP -. démo .-> MOCK[fct_activities.json]
+```
+
+Le script `ingestion/main.py` (dépôt StravaProject-ELT) est lancé périodiquement :
+1. il récupère tous les utilisateurs et leurs jetons ;
+2. pour chacun, il lit la date de sa dernière activité dans BigQuery ;
+3. il demande à Strava les activités plus récentes et les ajoute à `raw_activities`.
+
+Ensuite, dbt expose la vue `all_activities`, lue par Grafana. L'app, elle, n'est pas encore branchée sur ces données : elle sert le jeu de démo.
+
+### Failles constatées
+
+Elles sont relevées dans le code actuel et justifient la refonte.
+
+| # | Faille | Où | Conséquence |
+|---|---|---|---|
+| F1 | Import initial interrompu = historique perdu définitivement | `get_strava_activities` s'arrête à la première erreur ; l'import suivant repart de la date **la plus récente** déjà chargée | Les séances les plus anciennes ne sont jamais rattrapées |
+| F2 | Aucune gestion du quota Strava | pagination sans lecture des en-têtes `X-RateLimit-*`, erreur 429 traitée comme une fin de page | Imports partiels silencieux dès quelques utilisateurs |
+| F3 | Jetons de tous les utilisateurs transmis en un seul appel | `GET /etl/stravausers` | Fuite massive en cas de compromission du script ou du réseau |
+| F4 | Variable `token` non définie si l'utilisateur n'a pas encore de jeton d'accès, échec du rafraîchissement mal géré | `process_user` | Plantage de tout le script pour un seul utilisateur |
+| F5 | Ni modification ni suppression prises en compte | ajout seul (`WRITE_APPEND`) | Une séance renommée ou supprimée sur Strava reste fausse chez nous |
+| F6 | Doublons possibles | aucune clé d'unicité à l'écriture | Le test dbt `unique` sur `activity_id` échoue, mais rien ne corrige |
+| F7 | Traitement séquentiel, un load job par utilisateur | boucle `for user in USERS_TO_SYNC` | Ne passe pas à l'échelle : durée linéaire, quota de modifications de table BigQuery |
+| F8 | Zones cardio et calories absentes | seul `/athlete/activities` (résumés) est appelé | Le contrat `fct_activities` attendu par l'app (`hr_zones_min`, `calories`) ne peut pas être rempli |
+| F9 | Données utilisateur dans SQLite | `api/instance/Altarun-api.db` | Un seul processus écrivain, pas de montée en charge horizontale |
+
+## 3. Vue d'ensemble de la cible
+
+```mermaid
+flowchart LR
+    SH[Webhooks Strava] -->|événement| RECV[Récepteur<br/>de webhooks]
+    RECV -->|publie| PS[[Pub/Sub<br/>3 files par priorité]]
+    PS --> WORK[Workers × N]
+    WORK <-->|détail, zones,<br/>historique| SAPI[(API Strava)]
+    WORK -.->|quota partagé| REDIS[(Redis)]
+    WORK -.->|jeton d'un athlète| API
+    WORK -->|Storage Write API| RAW[(BigQuery<br/>brut versionné)]
+    RAW --> DBT[dbt incrémental<br/>piloté par Dagster]
+    DBT --> MART[(BigQuery<br/>marts)]
+    MART -->|lignes modifiées| PG[(Postgres<br/>app + serving)]
+    PG --> API[API Flask × N]
+    REDIS -.->|cache| API
+    API --> FRONT[Front Flask × N]
+    FRONT --> U((Utilisateur))
+
+    classDef strava fill:#fde3d6,stroke:#fc4c02,color:#5a1d00
+    classDef gcp fill:#dbe8fd,stroke:#4285f4,color:#0b2b5c
+    classDef srv fill:#e4f2e1,stroke:#3b8a3a,color:#123d12
+    class SH,SAPI strava
+    class PS,RAW,MART gcp
+    class RECV,WORK,REDIS,DBT,PG,API,FRONT srv
+```
+
+Orange : Strava. Bleu : Google Cloud (services gérés). Vert : notre serveur (Docker). Les traits pointillés sont des appels de contrôle (quota, jeton, cache), pas des flux de données.
+
+| Composant | Rôle | Où |
+|---|---|---|
+| Récepteur de webhooks | Valide l'événement, le publie dans Pub/Sub, répond 200 immédiatement. Aucun appel à Strava. | Serveur, service dédié |
+| Pub/Sub | File durable entre la réception et le traitement. Absorbe les pics, rejoue pendant 7 jours. | GCP (géré) |
+| Workers de synchronisation | Appellent Strava sous contrôle du quota, écrivent le brut dans BigQuery. Sans état, on en ajoute autant que nécessaire. | Serveur |
+| Limiteur de quota | Compteurs partagés par tous les workers, recalés sur les en-têtes renvoyés par Strava. | Redis |
+| BigQuery | Système de référence analytique : brut immuable, puis modèles dbt. | GCP |
+| Dagster | Lance dbt quand de nouvelles données sont arrivées, puis copie les tables modifiées vers Postgres. Lignage visible. | Serveur |
+| Postgres | Données de l'app (comptes, clubs, profils, jetons chiffrés, état de synchronisation) et tables servies au tableau de bord. | Serveur |
+| Redis | Cache des réponses de l'API, compteurs de quota. | Serveur |
+| API Flask | Seul point d'accès aux données pour le front. Gère les jetons Strava. | Serveur |
+
+## 4. Les flux
+
+### 4.1 Connexion Strava et import de l'historique
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Utilisateur
+    participant F as Front
+    participant A as API
+    participant PS as Pub/Sub
+    participant W as Worker
+    participant S as Strava
+    participant BQ as BigQuery
+
+    U->>F: « Lier mon compte Strava »
+    F->>S: OAuth (scope activity:read_all)
+    S-->>F: code
+    F->>A: échange du code, jetons chiffrés en base
+    A->>PS: backfill_requested(athlete_id)
+    A-->>U: « Import en cours »
+    loop page par page, de la plus ancienne à la plus récente
+        W->>A: jeton valide pour athlete_id
+        W->>S: GET /athlete/activities?after=curseur&per_page=200
+        W->>BQ: lignes brutes (version résumé)
+        W->>A: curseur sauvegardé (sync_state)
+    end
+    W->>PS: enrich_requested pour les activités des 26 dernières semaines
+```
+
+- **Plus d'historique perdu (corrige F1).** Le curseur est sauvegardé après chaque page. Une interruption (panne, quota épuisé) reprend exactement là où elle s'était arrêtée.
+- **Import progressif** ([ADR 0008](../adr/0008-historique-progressif.md)). Tout l'historique arrive en version résumé (3 appels pour 600 séances). Le détail (calories, zones cardio) n'est demandé que pour les 26 dernières semaines, en priorité basse. Le tableau de bord est utilisable dès la fin de la première phase.
+
+### 4.2 Nouvelle séance
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant S as Strava
+    participant R as Récepteur
+    participant PS as Pub/Sub
+    participant W as Worker
+    participant BQ as BigQuery
+    participant D as Dagster
+    participant PG as Postgres
+
+    S->>R: POST {object_type: activity, aspect_type: create, object_id, owner_id}
+    R->>R: subscription_id attendu ? athlète connu ?
+    R->>PS: publie (clé d'idempotence : object_id + aspect_type + event_time)
+    R-->>S: 200 (moins de 300 ms)
+    PS->>W: événement (priorité haute)
+    W->>S: GET /activities/{id}
+    W->>BQ: ligne brute (version détail)
+    W->>PS: enrich_requested (zones cardio, priorité moyenne)
+    D->>BQ: dbt build incrémental (toutes les 5 min s'il y a du nouveau)
+    D->>PG: upsert des lignes modifiées, version de données +1
+```
+
+L'activité est visible dans l'app après le prochain cycle Dagster, sans attendre les zones cardio. Celles-ci arrivent au cycle suivant.
+
+### 4.3 Modification, suppression, révocation (corrige F5)
+
+| Événement Strava | Traitement | Appels Strava |
+|---|---|---|
+| `activity` / `update` | Le champ `updates` contient déjà le nouveau titre, type ou visibilité : on écrit une nouvelle version brute à partir de ces valeurs. | 0 |
+| `activity` / `delete` | On écrit une version « supprimée » (tombstone) ; dbt la retire des marts. | 0 |
+| `athlete` / `update` avec `authorized: false` | Révocation : jetons effacés, suppression des données de l'athlète dans BigQuery et Postgres (RGPD). | 0 |
+
+### 4.4 Rattrapage nocturne
+
+Strava réessaie un webhook 3 fois au maximum. Si notre serveur est indisponible plus longtemps, l'événement est perdu. Chaque nuit, Dagster lance donc un rattrapage léger : pour chaque athlète actif, un appel `GET /athlete/activities?after=<dernière séance connue − 48 h>`. Les activités manquantes sont publiées comme des créations, et l'idempotence évite les doublons.
+
+## 5. Le quota Strava, ressource rare
+
+### Limites par défaut d'une application Strava
+
+| Limite | Par 15 minutes | Par jour |
+|---|---|---|
+| Toutes requêtes | 200 | 2 000 |
+| Lecture (non-upload), celle qui nous concerne | 100 | 1 000 |
+
+- Les fenêtres se réinitialisent à 0, 15, 30 et 45 minutes de chaque heure, et à minuit UTC pour le jour.
+- L'usage courant est renvoyé dans les en-têtes `X-ReadRateLimit-Usage` et `X-RateLimit-Usage`.
+- Les limites peuvent être augmentées sur demande à Strava, comme la capacité en nombre d'athlètes.
+
+### Coût par opération
+
+| Opération | Appels lecture |
+|---|---|
+| Nouvelle séance (détail + zones cardio) | 2 |
+| Modification, suppression, révocation | 0 |
+| Historique d'un nouvel utilisateur (600 séances, dont 100 sur 26 semaines) | 3 pages + 100 enrichissements ≈ **103** |
+| Rattrapage nocturne | 1 par athlète actif |
+
+### Besoin selon le nombre d'utilisateurs
+
+Hypothèses : 0,6 séance par jour et par utilisateur, et 2 % de nouveaux utilisateurs par jour.
+
+| Utilisateurs | Séances par jour | Appels par jour (séances + historiques + rattrapage) | Quota lecture par défaut (1 000/j) |
+|---|---|---|---|
+| 100 | 60 | 120 + 206 + 100 ≈ **430** | suffisant |
+| 1 000 | 600 | 1 200 + 2 060 + 1 000 ≈ **4 300** | insuffisant (×4,3) |
+| 5 000 | 3 000 | 6 000 + 10 300 + 5 000 ≈ **21 300** | insuffisant (×21) |
+
+Conséquences sur la conception ([ADR 0002](../adr/0002-limiteur-de-quota-partage.md)) :
+
+- **Un seul compteur pour toute l'application.** Il est partagé par tous les workers dans Redis et recalé sur les en-têtes de chaque réponse Strava. Ajouter des workers n'augmente pas le débit vers Strava, cela augmente seulement la vitesse de traitement du reste.
+- **Trois files par priorité** :
+  1. `strava-events` : séances du jour ;
+  2. `strava-enrich` : zones cardio ;
+  3. `strava-backfill` : historiques.
+
+  Quand le quota est bas, seule la file prioritaire est servie. Les historiques attendent, mais les séances du jour passent toujours.
+- **Le système se dégrade sans rien perdre.** Une saturation allonge les délais mais ne perd rien : Pub/Sub conserve les messages, et l'interface affiche « import en cours, x % ».
+- **Les limites ne sont pas codées en dur**, elles sont lues dans la configuration. Le même code tourne avec les limites par défaut, avec celles accordées par Strava, et avec le simulateur des tests de charge.
+
+## 6. Stockage et modèle de données
+
+### 6.1 BigQuery
+
+```mermaid
+flowchart LR
+    RAW[raw.strava_activity_versions<br/>brut immuable, une ligne par version] --> STG[staging.stg_strava__activities<br/>dernière version, typage, tombstones retirés]
+    STG --> INT[intermediate.int_activities__normalized<br/>sports Altarun, zones en minutes]
+    INT --> FCT[marts.fct_activities<br/>contrat de l'app, incrémental]
+    INT --> AGG[marts.agg_athlete_week<br/>agrégats hebdomadaires]
+```
+
+**`raw.strava_activity_versions`**, écrite par les workers via la Storage Write API ([ADR 0003](../adr/0003-ecriture-bigquery.md)) :
+- **colonnes** : `athlete_id`, `activity_id`, `version_kind` (`summary` | `detail` | `zones` | `update` | `delete`), `event_time`, `fetched_at`, `payload` JSON, `ingestion_id` ;
+- **organisation** : partitionnée par jour de `fetched_at`, regroupée par `athlete_id` ;
+- **règle** : jamais de mise à jour en place. On ajoute une nouvelle version, ce qui permet de tout rejouer.
+
+**`staging.stg_strava__activities`** :
+- garde la dernière version de chaque élément (`QUALIFY ROW_NUMBER() OVER (PARTITION BY activity_id, version_kind ORDER BY event_time DESC, fetched_at DESC) = 1`) ;
+- fusionne résumé, détail et zones, et retire les activités supprimées.
+
+Cela corrige les doublons (F6) et les modifications ignorées (F5).
+
+**`marts.fct_activities`** porte le contrat exact attendu par l'app :
+- c'est le même contrat que `REQUIRED_COLUMNS` dans `frontend/services/dashboard_data.py` ;
+- il est imposé par un **contrat de modèle dbt** (`contract: enforced: true`) ;
+- le modèle est incrémental (`merge` sur `activity_id`), partitionné par mois de `start_date_local` et regroupé par `athlete_id`.
+
+**Tests dbt** :
+- unicité et non-nullité des clés ;
+- `accepted_values` sur les sports ;
+- bornes physiologiques (FC entre 30 et 230) ;
+- fraîcheur de la source (alerte si rien n'est arrivé depuis 24 h alors que des athlètes sont actifs).
+
+### 6.2 Postgres (remplace SQLite, corrige F9)
+
+| Schéma | Tables | Écrit par |
+|---|---|---|
+| `app` | `user`, `club`, `team`, adhésions, `sport_profile`, `strava_connection` (jetons chiffrés), `sync_state` (curseur d'historique, progression) | API |
+| `serving` | `activities` (copie de `fct_activities` pour l'athlète), `athlete_week`, `data_version` | Dagster, après dbt |
+
+- Les migrations sont versionnées avec Alembic.
+- Le passage de SQLite à Postgres est un script de migration unique, testé sur une copie de la base de production.
+
+## 7. Couche de service
+
+- **`GET /dashboard/data`** (front) appelle **`GET /athletes/<id>/activities`** (API), qui lit `serving.activities`. BigQuery n'est jamais interrogé à l'ouverture d'une page ([ADR 0004](../adr/0004-postgres-pour-servir.md)).
+- **Le cache Redis** est indexé par `(athlete_id, data_version)`. Quand Dagster copie de nouvelles lignes, il incrémente `data_version` : l'ancien cache n'est plus jamais lu, sans invalidation à gérer.
+- **Les indicateurs qui dépendent du profil restent calculés dans le navigateur** (TRIMP, forme, fatigue, fraîcheur), à partir d'une seule source de formules, `metrics.js` ([ADR 0005](../adr/0005-indicateurs-calcules-dans-le-navigateur.md)). Le serveur sert des faits et ne recalcule rien quand un utilisateur modifie sa FC max. Ce calcul est réparti naturellement sur les clients.
+- **La réponse est compressée (gzip)** et limitée aux 24 derniers mois par défaut.
+
+## 8. Orchestration
+
+Dagster ([ADR 0006](../adr/0006-dagster.md)) pilote la partie « lots » :
+
+| Tâche | Déclenchement |
+|---|---|
+| `dbt build` incrémental (`fct_activities+`) | Capteur : nouvelles lignes brutes depuis le dernier passage, au plus toutes les 5 min |
+| Copie des marts modifiés vers Postgres | Après chaque `dbt build` réussi |
+| Rattrapage nocturne | Tous les jours à 3 h |
+| Contrôles de qualité (tests dbt, cohérence BigQuery / Postgres) | Après chaque build ; une alerte bloque la copie si un test échoue |
+
+La partie « temps réel » (webhooks, workers) ne dépend pas de Dagster : une panne de l'orchestrateur retarde l'affichage, mais n'empêche pas la collecte.
+
+## 9. Sécurité et RGPD
+
+- **Jetons Strava chiffrés en base** (Fernet, clé hors du dépôt). Ils ne sont jamais transmis en lot : un worker demande à l'API le jeton d'un seul athlète au moment de l'appel, et l'API le rafraîchit si besoin, avec un verrou pour éviter deux rafraîchissements simultanés ([ADR 0007](../adr/0007-jetons-strava.md)). Cela corrige F3.
+- **Les webhooks Strava ne sont pas signés.** Ils sont donc traités comme de simples déclencheurs :
+  - l'identifiant d'abonnement doit être le bon ;
+  - l'athlète doit être connu ;
+  - la donnée est toujours relue chez Strava avec le jeton de l'athlète.
+
+  Un faux événement ne peut rien injecter.
+- **Les routes internes** (workers vers API) sont protégées par jeton Bearer et ne sont pas exposées par le reverse proxy.
+- **Droit à l'effacement.** La révocation sur Strava ou la suppression du compte efface les jetons, les lignes `serving`, et les lignes BigQuery de l'athlète (`DELETE` ciblé sur la table regroupée par `athlete_id`). L'effacement est tracé dans un journal d'audit.
+- **Les secrets sont hors du dépôt**, injectés par variables d'environnement, avec un fichier d'exemple documenté.
+
+## 10. Observabilité
+
+| Mesure | Source |
+|---|---|
+| Événements reçus, publiés, rejetés | récepteur |
+| Âge du plus vieux message par file (retard) | Pub/Sub |
+| Quota consommé et restant, nombre de 429 | limiteur |
+| Délai fin de séance → visible dans l'app | horodatages `event_time` → `data_version` |
+| Temps de réponse de l'API par route, taux de réussite du cache | API |
+| Durée et coût (octets traités) de chaque `dbt build` | Dagster, `INFORMATION_SCHEMA.JOBS` |
+
+Les métriques sont collectées par Prometheus et affichées dans Grafana, que l'équipe utilise déjà. Les erreurs remontent dans Sentry. Ces mêmes séries alimenteront les figures du rapport.
+
+## 11. Déploiement
+
+Tout le calcul tourne sur le serveur Altarun en Docker Compose, ce qui prolonge l'existant. Les services gérés (Pub/Sub, BigQuery) sont sur GCP.
+
+- **CI (GitHub Actions)**, à chaque PR : lint, tests Python, `dbt build` sur un jeu réduit, construction des images.
+- **CD**, sur `main` : images publiées, puis déploiement sur le serveur.
+- **Infrastructure GCP décrite en Terraform** (sujets Pub/Sub, datasets BigQuery, comptes de service avec droits minimaux).
+- **Deux environnements** : `recette` et `prod`, avec des datasets et sujets suffixés.
+
+## 12. Tests de charge
+
+Il est impossible de tester avec l'API Strava réelle à 5 000 utilisateurs. On construit donc un **simulateur Strava** :
+- un petit service qui imite les routes utilisées, les webhooks et les en-têtes de quota, et renvoie des 429 ;
+- il est alimenté par le générateur de données de démo, étendu à 5 000 athlètes.
+
+Scénarios :
+1. **Arrivée massive** : 5 000 utilisateurs lient Strava en une heure. On mesure la progression des imports et la priorité des séances du jour.
+2. **Dimanche matin** : 30 % des séances de la journée arrivent en 2 h. On mesure le retard des files et le délai jusqu'à l'affichage.
+3. **Lecture** : 2 000 utilisateurs simultanés sur le tableau de bord (k6). On mesure les temps de réponse et le taux de cache.
+4. **Panne** : arrêt des workers pendant 30 min, puis reprise. On vérifie qu'aucun événement n'est perdu.
+
+Les résultats, les coûts BigQuery et les graphiques sont versionnés dans `docs/mesures/` et alimentent le rapport.
+
+## 13. Plan de migration
+
+Chaque étape est livrable seule et ne casse pas la précédente.
+
+| Étape | Contenu | Corrige |
+|---|---|---|
+| M1 | Postgres + Alembic, migration des données SQLite | F9 |
+| M2 | Jetons chiffrés, route interne « jeton d'un athlète », suppression de `GET /etl/stravausers` | F3, F4 |
+| M3 | Table brute versionnée, workers + limiteur de quota, import d'historique avec curseur (le script actuel est remplacé) | F1, F2, F7 |
+| M4 | Récepteur de webhooks + abonnement Strava, files Pub/Sub, rattrapage nocturne | F5 |
+| M5 | dbt : staging dédoublonné, `fct_activities` sous contrat, tests ; Dagster | F6, F8 |
+| M6 | Copie vers Postgres, route `/athletes/<id>/activities`, cache Redis, `DASHBOARD_SOURCE=bigquery` en recette | |
+| M7 | Simulateur Strava, tests de charge, tableaux de bord Grafana | |
+
+## 14. Questions à trancher en équipe
+
+1. **Où vit le code d'ingestion ?** Proposition : on garde `StravaProject-ELT` pour l'ingestion (workers, récepteur) et dbt, et `Altarun-app` pour l'app et l'API. Alternative : un seul dépôt.
+2. **Délai d'affichage cible de 10 min** (un cycle dbt). Est-ce acceptable, ou faut-il un chemin rapide qui écrit directement dans Postgres ? Ce chemin doublerait la logique de transformation ; il est écarté dans [ADR 0004](../adr/0004-postgres-pour-servir.md).
+3. **Profondeur de l'enrichissement** : zones cardio sur 26 semaines (proposition) ou sur tout l'historique, au prix de beaucoup plus de quota ?
+4. **Limites Strava à demander**, avec l'accord existant : athlètes et requêtes. Le tableau de la section 5 donne les ordres de grandeur.
+5. **Grafana** : continue-t-il à lire BigQuery directement pour les analyses internes, ou passe-t-il par les marts ?
