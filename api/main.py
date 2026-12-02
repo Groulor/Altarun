@@ -58,12 +58,9 @@ configure_bigquery_credentials(os.path.join(basedir, "gcp-key.json"))
 
 
 
-# Création des tables
-with app.app_context():
-    # S'assure que le dossier instance existe
-    if not os.path.exists(os.path.join(basedir, 'instance')):
-        os.makedirs(os.path.join(basedir, 'instance'))
-    db.create_all()
+# Le schéma de la base est géré par les migrations Alembic (dossier migrations/),
+# appliquées au démarrage du conteneur par database/bootstrap.py.
+# En local : cd api && python -m database.bootstrap
 
 
 @app.before_request # Vérification de la clé API avant chaque requête
