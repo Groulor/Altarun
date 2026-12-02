@@ -16,6 +16,7 @@ class Config:
     api_url: str
     internal_token: str
     redis_url: str
+    strava_api_url: str = "https://www.strava.com/api/v3"  # le simulateur de test en remplace l'adresse
     # Limites de lecture accordées par Strava à l'application (pas codées en dur : ADR 0002)
     quota_15min: int = 300
     quota_jour: int = 3000
@@ -36,6 +37,7 @@ class Config:
             api_url=os.environ["API_URL"].rstrip("/"),
             internal_token=os.environ["INTERNAL_API_TOKEN"],
             redis_url=os.environ.get("REDIS_URL", "redis://localhost:6379/0"),
+            strava_api_url=os.environ.get("STRAVA_API_URL", "https://www.strava.com/api/v3"),
             quota_15min=_int("STRAVA_QUOTA_LECTURE_15MIN", 300),
             quota_jour=_int("STRAVA_QUOTA_LECTURE_JOUR", 3000),
             ecrivain=os.environ.get("ECRIVAIN_BRUT", "local"),

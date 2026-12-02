@@ -58,12 +58,12 @@ def main() -> None:
         signal.signal(sig, lambda *_: arret.set())
     api = ClientApi(cfg.api_url, cfg.internal_token)
     importeur = ImportHistorique(
-        api, ClientStrava(), Limiteur(redis.Redis.from_url(cfg.redis_url), cfg.quota_15min, cfg.quota_jour),
+        api, ClientStrava(base_url=cfg.strava_api_url), Limiteur(redis.Redis.from_url(cfg.redis_url), cfg.quota_15min, cfg.quota_jour),
         creer_ecrivain(cfg), worker_id=cfg.worker_id, semaines_enrichies=cfg.semaines_enrichies,
         duree_reservation_s=cfg.duree_reservation_s, arret=arret,
     )
-    log.info("Worker %s démarré (écriture : %s, quota lecture %d / 15 min, %d / jour)",
-             cfg.worker_id, cfg.ecrivain, cfg.quota_15min, cfg.quota_jour)
+    log.info("Worker %s démarré (Strava : %s, écriture : %s, quota lecture %d / 15 min, %d / jour)",
+             cfg.worker_id, cfg.strava_api_url, cfg.ecrivain, cfg.quota_15min, cfg.quota_jour)
     boucle(importeur, api, cfg, arret)
     log.info("Worker %s arrêté proprement", cfg.worker_id)
 
