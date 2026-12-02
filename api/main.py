@@ -231,8 +231,19 @@ def update_user_password(username):
     db.session.commit()
     return {'message': 'Password updated successfully'}, 200
 
+@app.after_request
+def _marquer_routes_obsoletes(response):
+    if request.path == '/etl/stravausers':
+        # Obsolète (ADR 0007) : renvoie les jetons de tous les utilisateurs en un seul appel.
+        # Gardée pour l'ancien script pipeline/ingestion/main.py, supprimée à l'étape M3.
+        response.headers['Deprecation'] = 'true'
+        response.headers['Link'] = '</internal/strava/athletes/{id}/token>; rel="successor-version"'
+    return response
+
+
 @app.route('/etl/stravausers', methods=['GET', 'PUT'])
 def list_strava_users():
+    app.logger.warning("Route obsolète /etl/stravausers appelée (%s) : utiliser /internal/strava/athletes/<id>/token", request.method)
     if request.method == 'PUT':
         data = request.get_json()
         username = data.get('username')

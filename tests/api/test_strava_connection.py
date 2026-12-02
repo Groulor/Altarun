@@ -38,3 +38,11 @@ def test_disconnect_clears_tokens(api_client, auth_headers, louis) -> None:
     assert api_client.delete(f"/users/{louis}/strava", headers=auth_headers).status_code == 200
     data = api_client.get(f"/users/{louis}/strava", headers=auth_headers).get_json()
     assert data["is_strava_connected"] is False and data["strava_id"] is None
+
+
+def test_legacy_etl_route_still_works_but_is_deprecated(api_client, auth_headers, louis) -> None:
+    """Gardée pour l'ancien script d'ingestion jusqu'à M3 : jetons lisibles, route signalée obsolète."""
+    r = api_client.get("/etl/stravausers", headers=auth_headers)
+    assert r.status_code == 200
+    assert r.headers["Deprecation"] == "true"
+    assert r.get_json()[0]["access_token"] == "acces-secret"
