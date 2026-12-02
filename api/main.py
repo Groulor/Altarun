@@ -1,4 +1,5 @@
 from flask import Flask, request, jsonify, send_file, abort
+import hmac
 import io
 import json
 import os
@@ -32,6 +33,7 @@ load_dotenv()
 basedir = os.path.abspath(os.path.dirname(__file__))
 app = Flask(__name__)
 API_SECRET_KEY = os.environ.get("API_TOKEN")
+INTERNAL_API_TOKEN = os.getenv('INTERNAL_API_TOKEN')  # workers d'ingestion, routes /internal/ seulement
 
 # Postgres si DATABASE_URL est défini, sinon SQLite local (voir database/config.py)
 app.config['SQLALCHEMY_DATABASE_URI'] = database_url()
@@ -63,20 +65,24 @@ configure_bigquery_credentials(os.path.join(basedir, "gcp-key.json"))
 # En local : cd api && python -m database.bootstrap
 
 
-@app.before_request # Vérification de la clé API avant chaque requête
-def check_api_key():        
-    # On récupère la clé dans les headers
-    auth_header = request.headers.get('Authorization')
-    
-    if auth_header and auth_header.startswith('Bearer '):
-        # On coupe la chaîne pour garder juste le token après l'espace
-        token = auth_header.split(" ")[1]
-        
-        # 3. Vérifier si le token correspond à notre secret
-        if token == API_SECRET_KEY:
-            return  # C'est validé, on laisse passer
-            
-    # Si on arrive ici, c'est que l'auth a échoué
+@app.before_request  # Vérification du jeton Bearer avant chaque requête
+def check_api_key():
+    """Deux jetons, deux périmètres :
+
+    - ``API_TOKEN`` (frontend) : toutes les routes sauf ``/internal/`` ;
+    - ``INTERNAL_API_TOKEN`` (workers d'ingestion) : uniquement ``/internal/``, qui
+      délivre des jetons Strava. Sans cette variable, les routes internes sont fermées.
+
+    Comparaison à temps constant : ``==`` s'arrête au premier caractère différent,
+    ce qui permettrait en théorie de deviner le jeton en mesurant les temps de réponse.
+    """
+    internal = request.path.startswith('/internal/')
+    expected = INTERNAL_API_TOKEN if internal else API_SECRET_KEY
+    auth_header = request.headers.get('Authorization', '')
+    if expected and auth_header.startswith('Bearer '):
+        token = auth_header[len('Bearer '):]
+        if hmac.compare_digest(token.encode(), expected.encode()):
+            return  # jeton valide pour ce périmètre
     abort(401, description="Accès refusé : Token Bearer invalide ou manquant")
 
 

@@ -21,6 +21,7 @@ def _set_env_for_tests(tmp_path_factory: pytest.TempPathFactory) -> None:
     à la base réelle ni aux secrets de prod.
     """
     os.environ.setdefault("API_TOKEN", "test-bearer-token")
+    os.environ.setdefault("INTERNAL_API_TOKEN", "test-internal-token")
     os.environ.setdefault("APP_URL", "http://localhost:5001")
     os.environ.setdefault("API_URL", "http://localhost:5000")
     os.environ.setdefault("APP_PUBLIC_URL", "http://localhost:5001")
@@ -74,3 +75,9 @@ def api_client(api_app):
 def auth_headers() -> dict[str, str]:
     """Headers d'auth valides à passer à toutes les requêtes API protégées."""
     return {"Authorization": f"Bearer {os.environ['API_TOKEN']}"}
+
+
+@pytest.fixture
+def internal_headers() -> dict[str, str]:
+    """En-têtes des workers d'ingestion (routes /internal/ seulement)."""
+    return {"Authorization": f"Bearer {os.environ['INTERNAL_API_TOKEN']}"}
