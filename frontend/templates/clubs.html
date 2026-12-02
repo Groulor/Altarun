@@ -1,303 +1,204 @@
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Altarun - Espace Clubs</title>
-    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='images/Logo.svg') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/clubs.css') }}">
-</head>
-<body>
-    <div class="app-container">
-        <!-- Sidebar -->
-        <aside class="sidebar">
-            <div class="sidebar-header">
-                <img src="{{ url_for('static', filename='images/Logo.svg') }}" alt="Altarun Logo" class="sidebar-logo">
-                <h1>Altarun</h1>
-                <button id="sidebarToggle" class="toggle-btn" style="margin-left: auto;">
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <line x1="3" y1="12" x2="21" y2="12"></line>
-                        <line x1="3" y1="6" x2="21" y2="6"></line>
-                        <line x1="3" y1="18" x2="21" y2="18"></line>
-                    </svg>
-                </button>
-            </div>
-
-            <nav class="sidebar-nav">
-                <a href="{{ url_for('index') }}" class="nav-item">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <rect x="3" y="3" width="7" height="7"></rect>
-                        <rect x="14" y="3" width="7" height="7"></rect>
-                        <rect x="14" y="14" width="7" height="7"></rect>
-                        <rect x="3" y="14" width="7" height="7"></rect>
-                    </svg>
-                    <span>Dashboard</span>
-                </a>
-
-                <a href="{{ url_for('clubs') }}" class="nav-item active">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                        <circle cx="9" cy="7" r="4"></circle>
-                        <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-                        <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-                    </svg>
-                    <span>Espace Clubs</span>
-                </a>
-
-                <a href="{{ url_for('coach') }}" class="nav-item">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                        <circle cx="12" cy="7" r="4"></circle>
-                    </svg>
-                    <span>Mon coach IA</span>
-                </a>
-                {% if is_admin %}
-                <a href="{{ url_for('admin') }}" class="nav-item">
-                    <svg fill="currentColor" width="18" height="18" viewBox="0 0 1920 1920" xmlns="http://www.w3.org/2000/svg">
-                        <path d="m773.596 1069.654 711.086 711.085c39.632 39.632 104.336 39.632 144.078 0l138.276-138.385c19.268-19.269 29.888-44.778 29.888-71.93 0-27.26-10.62-52.77-29.888-72.039l-698.714-698.714 11.495-32.625c63.5-178.675 18.284-380.45-115.284-514.018-123.715-123.605-305.126-171.01-471.648-128.313l272.281 272.282c32.516 32.406 50.362 75.652 50.362 121.744 0 45.982-17.846 89.227-50.362 121.744L654.48 751.17c-67.222 67.003-176.375 67.003-243.488 0L138.711 478.889c-42.589 166.522 4.707 347.934 128.313 471.648 123.714 123.715 306.22 172.325 476.027 127.218l30.545-8.101ZM1556.611 1920c-54.084 0-108.168-20.692-149.333-61.857L740.095 1190.96c-198.162 41.712-406.725-19.269-550.475-163.019C14.449 852.771-35.256 582.788 65.796 356.27l32.406-72.696 390.194 390.193c24.414 24.305 64.266 24.305 88.68 0l110.687-110.686c11.824-11.934 18.283-27.59 18.283-44.34 0-16.751-6.46-32.516-18.283-44.34L297.569 84.207 370.265 51.8C596.893-49.252 866.875.453 1041.937 175.515c155.026 155.136 212.833 385.157 151.851 594.815l650.651 650.651c39.961 39.852 61.967 92.95 61.967 149.443 0 56.383-22.006 109.482-61.967 149.334l-138.275 138.385c-41.275 41.165-95.36 61.857-149.553 61.857Z" fill-rule="evenodd"/>
-                    </svg>
-                    <span>Panneau d'administration</span>
-                </a>
-                {% endif %}
-            </nav>
-
-            <div class="sidebar-footer">
-                <a href="{{ url_for('settings') }}" style ="text-decoration: none; color: inherit;">
-                <div class="user-profile">
-                        <img src="{{ url_for('profile_picture', username=current_user.id) }}" alt="User Avatar" class="user-avatar">
-                        <span class="user-name">{{ current_user.id }}</span>
-                </div>
-                </a>
-                <a href="{{ url_for('logout') }}" class="logout-btn">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-                        <polyline points="16 17 21 12 16 7"></polyline>
-                        <line x1="21" y1="12" x2="9" y2="12"></line>
-                    </svg>
-                    <span>Déconnexion</span>
-                </a>
-            </div>
-        </aside>
-
-        <!-- Main Content -->
-        <main class="main-content">
-            <div class="content-wrapper">
-                <h1 class="page-title">Espace Clubs</h1>
-
-                {% if not is_strava_connected %}
-                <div class="strava-banner">
-                    <div class="strava-banner-content">
-                        <svg width="24px" height="24px" viewBox="0 0 24 24" role="img" xmlns="http://www.w3.org/2000/svg" fill="#fc4c02">
-                            <path d="M15.387 17.944l-2.089-4.116h-3.065L15.387 24l5.15-10.172h-3.066m-7.008-5.599l2.836 5.598h4.172L10.463 0l-7 13.828h4.169"/>
-                        </svg>
-                        <span>Connectez votre compte Strava depuis votre profil pour synchroniser vos activités.</span>
-                    </div>
-                </div>
-                {% endif %}
-
-                <!-- Actions Bar -->
-                <div class="actions-bar">
-                    <a onclick="openCreateModal()" class="btn-action primary">
-                        Créer un Club
-                    </a>
-                    <div class="join-section">
-                        <form method="POST" action="{{ url_for('clubs') }}">
-                            <input type="text" name="club_code" class="join-input" placeholder="Code du club" maxlength="6">
-                            <input type="hidden" name="action" value="join_club">
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                            <button type="submit" class="btn-action secondary">
-                                Rejoindre un Club
-                            </button>
-                        </form>
-                    </div>
-                </div>
-
-                {% if error %}
-                    <div class="error-message">{{ error }}</div>
-                {% endif %}
-                {% if message %}
-                    <div class="success-message">{{ message }}</div>
-                {% endif %}
-
-                <!-- Stats Cards -->
-                <div class="stats-row">
-                    <div class="stat-card">
-                        <div class="stat-label">Total Clubs</div>
-                        <div class="stat-value">{{ total_clubs or 0 }}</div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-label">Membres Actifs</div>
-                        <div class="stat-value">{{ active_members or 0 }}</div>
-                    </div>
-                </div>
-
-                <!-- Clubs Grid -->
-                <div class="clubs-grid">
-                    {% for c in clubs %}
-                    <div class="club-card">
-                        <div class="club-header">
-                            <img src="{{ url_for('static', filename='images/Logo.svg') }}" alt="Avatar" class="club-avatar">
-                            <div class="club-info">
-                                <div class="club-name-row">
-                                    <div class="club-name">{{ c.name }}</div>
-                                    {% if c.is_private %}
-                                    <span class="club-privacy" title="Club privé">
-                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                                            <path d="M7 11V7a5 5 0 0110 0v4"></path>
-                                        </svg>
-                                    </span>
-                                    {% endif %}
-                                </div>
-                                <div class="club-sub">Admin: {{ c.admin }}</div>
-                                <div class="club-sub">Code: {{ c.code }}</div>
-                            </div>
-                        </div>
-
-                        <div class="club-metrics">
-                            <div class="metric">
-                                <div class="metric-label">Membres</div>
-                                <div class="metric-value">{{ c.members_count }}</div>
-                            </div>
-                            <div class="metric">
-                                <div class="metric-label">Equipes</div>
-                                <div class="metric-value">{{ c.teams_count }}</div>
-                            </div>
-                        </div>
-
-                        <div class="card-actions">
-                        {% if c.admin == current_user.id %}
-                            <a href="#" class="btn-analytics">Gérer le club</a>
+{% extends "_app.html" %}
+{% set active = "clubs" %}
+{% block title %}Espace Clubs{% endblock %}
+{% block body_class %}page-clubs{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/pages.css') }}">{% endblock %}
+{% block page %}
+            {% set member_total = clubs | sum(attribute='members_count') if clubs else 0 %}
+            {% set team_total = clubs | sum(attribute='teams_count') if clubs else 0 %}
+            <main class="page is-loading">
+                <section class="greeting page-head">
+                    <div class="greeting-text">
+                        <h1>Espace <em>Clubs.</em></h1>
+                        <p>{{ clubs | length }} club{{ 's' if clubs | length > 1 }} · {{ member_total }} membres · {{ team_total }} équipes</p>
+                        {% if not is_strava_connected %}
+                        <a class="chip chip-warn" href="{{ url_for('settings') }}">Connecte Strava depuis ton compte pour synchroniser tes activités</a>
                         {% endif %}
-                        <a href="#" class="btn-manage">Voir plus →</a>
-                        </div>
                     </div>
-                    {% endfor %}
+                    <button type="button" id="weather-chip" class="weather-chip" aria-haspopup="true" aria-expanded="false" hidden></button>
+                </section>
+
+                <div class="page-body clubs-layout">
+                    <section class="clubs-main">
+                        {% if error %}<div class="toast toast-error" role="alert">{{ error }}</div>{% endif %}
+                        {% if message %}<div class="toast toast-ok" role="status">{{ message }}</div>{% endif %}
+
+                        <div class="clubs-grid">
+                            {% for c in clubs %}
+                            {% set words = c.name.split() %}
+                            <article class="panel club-card">
+                                <header class="club-head">
+                                    <span class="club-avatar" aria-hidden="true">{{ (words[0][:1] ~ (words[1][:1] if words | length > 1 else '')) | upper }}</span>
+                                    <div class="club-titles">
+                                        <h2>{{ c.name }}
+                                            {% if c.is_private %}<span class="club-lock" title="Club privé" aria-label="Club privé"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg></span>{% endif %}
+                                        </h2>
+                                        <p>{{ 'Tu es administrateur' if c.admin == current_user.id else 'Admin : ' ~ c.admin }}</p>
+                                    </div>
+                                    {% if c.admin == current_user.id %}<span class="chip chip-accent"><span class="dot"></span>Admin</span>{% endif %}
+                                </header>
+                                <div class="club-metrics">
+                                    <div><span>Membres</span><strong>{{ c.members_count }}</strong></div>
+                                    <div><span>Équipes</span><strong>{{ c.teams_count }}</strong></div>
+                                    <div><span>Accès</span><strong class="small">{{ 'Privé' if c.is_private else 'Public' }}</strong></div>
+                                </div>
+                                <footer class="club-foot">
+                                    <button type="button" class="code-pill" data-copy="{{ c.code }}" aria-label="Copier le code d'invitation {{ c.code }}">
+                                        <small>Code</small><b>{{ c.code }}</b>
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg>
+                                    </button>
+                                    <button type="button" class="ghost-btn club-open"
+                                            data-name="{{ c.name }}" data-admin="{{ c.admin }}" data-code="{{ c.code }}"
+                                            data-members="{{ c.members_count }}" data-teams="{{ c.teams_count }}"
+                                            data-private="{{ 'true' if c.is_private else 'false' }}" data-mine="{{ 'true' if c.admin == current_user.id else 'false' }}">Voir le club</button>
+                                </footer>
+                            </article>
+                            {% else %}
+                            <article class="panel club-empty">
+                                <h2>Aucun club pour l'instant</h2>
+                                <p>Crée ton club ou rejoins celui de tes partenaires d'entraînement avec leur code à 6 caractères.</p>
+                            </article>
+                            {% endfor %}
+                        </div>
+                    </section>
+
+                    <aside class="clubs-side">
+                        <section class="panel">
+                            <header class="panel-head"><div class="panel-titles"><h2>Rejoindre un club</h2><p>Avec le code partagé par un membre</p></div></header>
+                            <form method="POST" action="{{ url_for('clubs') }}" class="join-form">
+                                <input type="text" name="club_code" class="field code-field" placeholder="CODE" maxlength="6" autocomplete="off" aria-label="Code du club" required>
+                                <input type="hidden" name="action" value="join_club">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="primary-btn">Rejoindre</button>
+                            </form>
+                        </section>
+                        <section class="panel">
+                            <header class="panel-head"><div class="panel-titles"><h2>Créer un club</h2><p>Tu en deviens l'administrateur</p></div></header>
+                            <button type="button" class="primary-btn wide" onclick="openCreateModal()"><span aria-hidden="true">+</span> Nouveau club</button>
+                        </section>
+                        <section class="panel club-stats">
+                            <div><span>Clubs</span><strong>{{ clubs | length }}</strong></div>
+                            <div><span>Membres</span><strong>{{ member_total }}</strong></div>
+                            <div><span>Équipes</span><strong>{{ team_total }}</strong></div>
+                        </section>
+                    </aside>
                 </div>
-                
+            </main>
 
-            </div>
-        </main>
-    </div>
-
-    <!-- POP up de création de club -->
-    <div id="createClubModal" class="modal-overlay" style="display: none;">
-        <div class="modal-content">
+            <!-- Fiche d'un club (panneau coulissant) -->
+            <div class="sheet-scrim" id="club-scrim"></div>
+            <aside class="sheet club-sheet" id="club-sheet" role="dialog" aria-modal="true" aria-labelledby="club-sheet-title" aria-hidden="true">
+                <header class="sheet-head">
+                    <div><h2 id="club-sheet-title"></h2><p class="sheet-sub" id="club-sheet-sub"></p></div>
+                    <button type="button" class="round-btn sheet-close" aria-label="Fermer la fiche du club">×</button>
+                </header>
+                <div class="sheet-body" id="club-sheet-body"></div>
+            </aside>
+{% endblock %}
+{% block modals %}
+    <!-- Création de club -->
+    <div id="createClubModal" class="modal-overlay" hidden>
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="create-title">
             <div class="modal-header">
-                <h2>Créer un nouveau club</h2>
-                <button onclick="closeCreateModal()" class="close-btn">&times;</button>
+                <h2 id="create-title">Créer un nouveau club</h2>
+                <button type="button" onclick="closeCreateModal()" class="round-btn" aria-label="Fermer">×</button>
             </div>
             <form method="POST" action="{{ url_for('clubs') }}">
-                <div class="form-group">
-                    <label for="club_name">Nom du club</label>
-                    <input type="text" id="club_name" name="club_name" required placeholder="Ex: Les Coureurs du Dimanche" style="width: 100%; padding: 12px; margin-top: 8px; border-radius: 8px; border: 1px solid #444; background: #282830; color: white;">
-                </div>
-                
+                <label class="field-label" for="club_name">Nom du club</label>
+                <input type="text" id="club_name" name="club_name" class="field" required placeholder="Ex. Les Coureurs du Dimanche">
                 <input type="hidden" name="action" value="create_club">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                
-                <div class="modal-actions" style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
-                    <button type="button" onclick="closeCreateModal()" class="btn-action secondary">Annuler</button>
-                    <button type="submit" class="btn-action primary">Créer le club</button>
+                <div class="modal-actions">
+                    <button type="button" onclick="closeCreateModal()" class="ghost-btn">Annuler</button>
+                    <button type="submit" class="primary-btn">Créer le club</button>
                 </div>
             </form>
         </div>
     </div>
 
-    <script>
-        function openCreateModal() {
-            document.getElementById('createClubModal').style.display = 'flex';
-        }
-        function closeCreateModal() {
-            document.getElementById('createClubModal').style.display = 'none';
-        }
-        
-        // Fermer si on clique en dehors de la modale
-        window.onclick = function(event) {
-            var modal = document.getElementById('createClubModal');
-            if (event.target == modal) {
-                modal.style.display = "none";
-            }
-        }
-    </script>
-
-    <div id="passwordClubModal" class="modal-overlay" style="display: none;">
-        <div class="modal-content">
+    <!-- Mot de passe d'un club privé -->
+    <div id="passwordClubModal" class="modal-overlay" hidden>
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="pwd-title">
             <div class="modal-header">
-                <h2>Club Privé</h2>
-                <button onclick="closePasswordModal()" class="close-btn">&times;</button>
+                <h2 id="pwd-title">Club privé</h2>
+                <button type="button" onclick="closePasswordModal()" class="round-btn" aria-label="Fermer">×</button>
             </div>
-            <p style="color: #aaa; margin-bottom: 16px;">Ce club est privé. Veuillez entrer le mot de passe pour le rejoindre.</p>
-            
+            <p class="modal-text">Ce club est privé. Entre son mot de passe pour le rejoindre.</p>
             <form method="POST" action="{{ url_for('clubs') }}">
                 <input type="hidden" name="action" value="join_club">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                
                 <input type="hidden" id="modal_club_code" name="club_code" value="{{ target_code if target_code else '' }}">
-
-                <div class="form-group">
-                    <label for="club_password">Mot de passe du club</label>
-                    <input type="password" id="club_password" name="club_password" required placeholder="••••••••" style="width: 100%; padding: 12px; margin-top: 8px; border-radius: 8px; border: 1px solid #444; background: #282830; color: white;">
-                </div>
-                
-                <div class="modal-actions" style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
-                    <button type="button" onclick="closePasswordModal()" class="btn-action secondary">Annuler</button>
-                    <button type="submit" class="btn-action primary">Valider</button>
+                <label class="field-label" for="club_password">Mot de passe du club</label>
+                <input type="password" id="club_password" name="club_password" class="field" required placeholder="••••••••">
+                <div class="modal-actions">
+                    <button type="button" onclick="closePasswordModal()" class="ghost-btn">Annuler</button>
+                    <button type="submit" class="primary-btn">Valider</button>
                 </div>
             </form>
         </div>
     </div>
-
+{% endblock %}
+{% block scripts %}
+    <script src="{{ url_for('static', filename='js/pagebg.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/page.js') }}"></script>
     <script>
-        // Fonctions pour la modale Création (déjà existantes ou à adapter)
-        function openCreateModal() { document.getElementById('createClubModal').style.display = 'flex'; }
-        function closeCreateModal() { document.getElementById('createClubModal').style.display = 'none'; }
-
-        // Fonctions pour la modale Mot de Passe
-        function openPasswordModal(code) {
-            if(code) document.getElementById('modal_club_code').value = code;
-            document.getElementById('passwordClubModal').style.display = 'flex';
-        }
-        function closePasswordModal() {
-            document.getElementById('passwordClubModal').style.display = 'none';
-        }
-
-        // Détection automatique venant du serveur Flask
+        const modal = (id, open) => { const m = document.getElementById(id); m.hidden = !open; if (open) { const f = m.querySelector('input:not([type=hidden])'); if (f) f.focus(); } };
+        function openCreateModal() { modal('createClubModal', true); }
+        function closeCreateModal() { modal('createClubModal', false); }
+        function openPasswordModal(code) { if (code) document.getElementById('modal_club_code').value = code; modal('passwordClubModal', true); }
+        function closePasswordModal() { modal('passwordClubModal', false); }
+        document.querySelectorAll('.modal-overlay').forEach((m) => m.addEventListener('click', (e) => { if (e.target === m) m.hidden = true; }));
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelectorAll('.modal-overlay').forEach((m) => (m.hidden = true)); });
         {% if ask_password %}
-            document.addEventListener('DOMContentLoaded', function() {
-                openPasswordModal("{{ target_code }}");
-            });
+        document.addEventListener('DOMContentLoaded', () => openPasswordModal({{ target_code | tojson }}));
         {% endif %}
 
-        // Fermeture au clic dehors
-        window.onclick = function(event) {
-            let pModal = document.getElementById('passwordClubModal');
-            let cModal = document.getElementById('createClubModal');
-            if (event.target == pModal) pModal.style.display = "none";
-            if (event.target == cModal) cModal.style.display = "none";
-        }
+        // Copie du code d'invitation
+        document.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
+            const label = b.querySelector('small');
+            try { await navigator.clipboard.writeText(b.dataset.copy); label.textContent = 'Copié'; } catch (e) { label.textContent = 'Code'; }
+            setTimeout(() => (label.textContent = 'Code'), 1600);
+        }));
 
-        document.addEventListener('DOMContentLoaded', function() {
-            const toggleBtn = document.getElementById('sidebarToggle');
-            const sidebar = document.querySelector('.sidebar');
-            const mainContent = document.querySelector('.main-content');
-
-            // Vérifier s'il y a une préférence enregistrée
-            const isCollapsed = localStorage.getItem('sidebar-collapsed') === 'true';
-            if (isCollapsed) {
-                sidebar.classList.add('collapsed');
-                mainContent.classList.add('collapsed');
+        // Fiche du club : informations, invitation, prochaines étapes
+        (function () {
+            const sheet = document.getElementById('club-sheet'), scrim = document.getElementById('club-scrim');
+            const body = document.getElementById('club-sheet-body');
+            let opener = null;
+            const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+            function open(d, from) {
+                opener = from;
+                document.getElementById('club-sheet-title').textContent = d.name;
+                document.getElementById('club-sheet-sub').textContent = `${d.private === 'true' ? 'Club privé' : 'Club public'} · ${d.mine === 'true' ? 'tu es administrateur' : 'admin : ' + d.admin}`;
+                const stats = el('div', 'sheet-stats');
+                [['Membres', d.members], ['Équipes', d.teams], ['Code', d.code]].forEach(([k, v]) => { const c = el('div', 'dash-tile'); c.append(el('div', 'dash-tile-label', k), el('div', 'dash-tile-value', v)); stats.append(c); });
+                const invite = el('section', 'dash-card');
+                invite.append(el('h3', '', 'Inviter des membres'), el('p', 'dash-card-sub', d.private === 'true'
+                    ? 'Partage le code et le mot de passe du club : les nouveaux membres les saisissent dans « Rejoindre un club ».'
+                    : 'Partage ce code : il suffit de le saisir dans « Rejoindre un club ».'));
+                const share = el('button', 'primary-btn', `Copier le code ${d.code}`); share.type = 'button';
+                share.addEventListener('click', async () => { try { await navigator.clipboard.writeText(d.code); share.textContent = 'Code copié'; } catch (e) { share.textContent = d.code; } });
+                invite.append(share);
+                const next = el('section', 'dash-card');
+                next.append(el('h3', '', d.mine === 'true' ? 'Gérer le club' : 'Vie du club'));
+                const ul = el('ul', 'club-list');
+                (d.mine === 'true'
+                    ? ['Créer des équipes pour les défis internes', 'Changer la confidentialité ou le mot de passe', 'Partager un défi hebdomadaire de volume']
+                    : ['Rejoindre une équipe du club', 'Comparer ton volume hebdomadaire aux autres membres', 'Participer aux défis du club']
+                ).forEach((t) => ul.append(el('li', '', t)));
+                next.append(ul);
+                body.replaceChildren(stats, invite, next);
+                sheet.classList.add('open'); scrim.classList.add('open'); sheet.setAttribute('aria-hidden', 'false');
+                sheet.querySelector('.sheet-close').focus();
             }
-
-            toggleBtn.addEventListener('click', function() {
-                sidebar.classList.toggle('collapsed');
-                mainContent.classList.toggle('collapsed');
-                
-                // Sauvegarder l'état pour la navigation entre les pages
-                localStorage.setItem('sidebar-collapsed', sidebar.classList.contains('collapsed'));
-            });
-        });
+            function close() {
+                sheet.classList.remove('open'); scrim.classList.remove('open'); sheet.setAttribute('aria-hidden', 'true');
+                if (opener) opener.focus();
+            }
+            document.querySelectorAll('.club-open').forEach((b) => b.addEventListener('click', () => open(b.dataset, b)));
+            sheet.querySelector('.sheet-close').addEventListener('click', close);
+            scrim.addEventListener('click', close);
+            document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheet.classList.contains('open')) close(); });
+        })();
     </script>
-
-</body>
-</html>
+{% endblock %}

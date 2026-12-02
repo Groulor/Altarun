@@ -1,7 +1,8 @@
-from flask import Flask, request, session, redirect, url_for, render_template, Response
+from flask import Flask, request, session, redirect, url_for, render_template, Response, jsonify
 import os
 from services.config import *
 from services.big_query_requests import *
+from services.dashboard_data import DashboardDataError, get_dashboard_payload
 from flask_login import LoginManager, UserMixin, login_user, login_required, logout_user, current_user
 from flask_wtf.csrf import CSRFProtect
 
@@ -30,6 +31,12 @@ if not isThereASecretKey(): #Si pas de clef secrete (utilisée pour les sessions
 else :
     app.secret_key=getSecretKey() #Lire la clef dans le .env et l'enregistrer dans l'app
 
+@app.context_processor
+def inject_data_mode():
+    """``demo_mode`` : vrai quand le dashboard est servi par le jeu de démo (DASHBOARD_SOURCE=mock)."""
+    from services.dashboard_data import get_source
+    return {"demo_mode": get_source() == "mock"}
+
 # Gestion des utilisateurs avec Flask-Login
 login_manager = LoginManager()
 login_manager.init_app(app)
@@ -49,7 +56,8 @@ def settings():
     context = {}
     context["version"] = app.config["APP_VERSION"]
     context["strava_login_url"] = URL_LOGIN_STRAVA
-    infos = get_profile_info(current_user.id)
+    infos = get_profile_info(current_user.id) or {}
+    context["sport_profile"] = infos.get("sport_profile")
     context["is_admin"] = infos.get("is_admin", False)
     is_strava_connected = infos.get("is_strava_connected", False)
     
@@ -177,17 +185,32 @@ def two_fa():
 def index():
     context = {}
     context["version"] = app.config["APP_VERSION"]
-    infos = get_profile_info(current_user.id)
+    infos = get_profile_info(current_user.id) or {}
+    context["sport_profile"] = infos.get("sport_profile")
     context["is_admin"] = infos.get("is_admin", False)
     context["is_strava_connected"] = infos.get("is_strava_connected", False)
     context["strava_login_url"] = URL_LOGIN_STRAVA
+    context["first_name"] = infos.get("first_name") or current_user.id
     return render_template('index.html', **context)
+
+@app.route('/dashboard/data')
+@login_required
+def dashboard_data():
+    """Activités de l'utilisateur au format fct_activities (source : DASHBOARD_SOURCE)."""
+    try:
+        payload = get_dashboard_payload(current_user.id)
+    except DashboardDataError as e:
+        return {'error': str(e)}, 503
+    response = jsonify(payload)
+    response.headers['Cache-Control'] = 'private, max-age=300'
+    return response
 
 @app.route('/clubs', methods=['GET', 'POST'])
 @login_required
 def clubs():
     context = {"version": app.config["APP_VERSION"]}
-    infos = get_profile_info(current_user.id)
+    infos = get_profile_info(current_user.id) or {}
+    context["sport_profile"] = infos.get("sport_profile")
     clubs = infos.get("clubs", [])
     # Statistiques simples
     context["clubs"] = clubs
@@ -197,7 +220,8 @@ def clubs():
     context["strava_login_url"] = URL_LOGIN_STRAVA
     
     context["is_admin"] = infos.get("is_admin", False)
-    
+    context["first_name"] = infos.get("first_name", "")
+
     if request.method=="POST":
         action = request.form.get("action")
         if action == "join_club": # Rejoindre un club via code
@@ -256,11 +280,22 @@ def clubs():
 def coach():
     context = {}
     context["version"] = app.config["APP_VERSION"]
-    infos = get_profile_info(current_user.id)
+    infos = get_profile_info(current_user.id) or {}
+    context["sport_profile"] = infos.get("sport_profile")
     context["is_admin"] = infos.get("is_admin", False)
     context["is_strava_connected"] = infos.get("is_strava_connected", False)
     context["strava_login_url"] = URL_LOGIN_STRAVA
+    context["first_name"] = infos.get("first_name", "")
     return render_template('coach.html', **context)
+
+@app.route('/profile/sport', methods=['POST'])
+@login_required
+def save_sport_profile():
+    """Enregistre le profil sportif (JSON, jeton CSRF dans l'en-tête X-CSRFToken)."""
+    ok, result = update_sport_profile(current_user.id, request.get_json(silent=True))
+    if ok:
+        return jsonify(result)
+    return jsonify({"error": result}), 400
 
 @app.route('/logout')
 @login_required

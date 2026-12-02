@@ -44,6 +44,20 @@ class User(db.Model):
     # Relations d'adhésion (Many-to-Many)
     clubs = db.relationship('Club', secondary=club_membership, backref=db.backref('members', lazy='dynamic'))
     teams = db.relationship('Team', secondary=team_membership, backref=db.backref('members', lazy='dynamic'))
+
+    # Profil sportif (objectifs, FC, course visée) : une ligne par utilisateur
+    sport_profile = db.relationship('SportProfile', uselist=False, backref='user', cascade='all, delete-orphan')
+
+
+class SportProfile(db.Model):
+    """Profil sportif saisi par l'utilisateur, stocké en JSON validé (voir services/sport_profile.py).
+
+    Table séparée plutôt que colonnes sur User : elle est créée par ``db.create_all()``
+    sur une base existante, sans migration, et le schéma JSON peut évoluer librement.
+    """
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), primary_key=True)
+    data = db.Column(db.Text, nullable=False)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
     
 class Club(db.Model):
     id = db.Column(db.Integer, primary_key=True, autoincrement=True)

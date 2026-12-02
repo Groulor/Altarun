@@ -85,6 +85,17 @@ def update_profile_info(username, first_name, last_name, email):
     }, headers=HEADERS)
     return r.status_code == 200
 
+def update_sport_profile(username, profile):
+    """Enregistre le profil sportif. Renvoie (ok, profil enregistré ou message d'erreur)."""
+    try:
+        r = requests.put(f"{BASE_URL}/users/{username}/sport-profile", json=profile, headers=HEADERS, timeout=10)
+    except requests.RequestException:
+        return False, "Serveur indisponible, réessaie dans un instant."
+    body = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+    if r.status_code == 200:
+        return True, body
+    return False, body.get("error", "Profil refusé par le serveur.")
+
 def enable_2fa(username):
     r = requests.post(f"{BASE_URL}/users/{username}/2fa/enable", headers=HEADERS)
     if r.status_code == 200:
