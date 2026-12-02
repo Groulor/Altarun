@@ -1,6 +1,6 @@
 # 0002. Un limiteur de quota Strava partagé, trois files par priorité
 
-- **Statut** : Proposée
+- **Statut** : Acceptée (limiteur mis en œuvre à M3). Les files `strava-backfill` et `strava-enrich` sont remplacées par la table `strava_sync` : voir [0010](0010-import-historique-pilote-par-la-base.md).
 - **Date** : 2026-12-02
 
 ## Contexte

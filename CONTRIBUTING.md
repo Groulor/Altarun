@@ -127,6 +127,8 @@ python -m database.transfert --source chemin.db       # copier une base SQLite v
 
 Pour lancer aussi les tests sur Postgres : `TEST_DATABASE_URL=postgresql://user:mdp@localhost:5432/base pytest` (base dédiée aux tests : elle est vidée).
 
+Toutes les dépendances de test : `pip install -r requirements-dev.txt`. Le test de concurrence du limiteur de quota utilise un Redis local s'il y en a un (`redis-server`), sinon il est ignoré.
+
 ### Qualité de code
 
 ```bash
