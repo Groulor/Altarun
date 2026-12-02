@@ -41,13 +41,15 @@ def list_connected_users() -> list[dict]:
 
 
 def get_strava_payload(user: User) -> dict:
-    """Renvoie le bloc Strava d'un utilisateur, prêt pour ``jsonify``."""
+    """État de la connexion Strava d'un utilisateur, prêt pour ``jsonify``.
+
+    Ne contient jamais les jetons : seuls les workers d'ingestion en obtiennent,
+    un par un, via ``POST /internal/strava/athletes/<id>/token``.
+    """
     return {
         "is_strava_connected": user.is_strava_connected,
         "strava_id": user.strava_id,
-        "strava_access_token": user.strava_access_token,
         "strava_expires_at": user.strava_expires_at,
-        "strava_refresh_token": user.strava_refresh_token,
     }
 
 

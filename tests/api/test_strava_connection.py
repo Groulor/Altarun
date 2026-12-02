@@ -1,0 +1,40 @@
+"""Connexion Strava d'un utilisateur : jamais de jeton dans les réponses de l'API publique."""
+
+from __future__ import annotations
+
+import pytest
+
+
+@pytest.fixture
+def louis(api_client, auth_headers):
+    api_client.post("/users", json={"username": "louis", "email": "l@t.fr", "password": "Motdepasse1!"}, headers=auth_headers)
+    r = api_client.put(
+        "/users/louis/strava",
+        json={"strava_id": 123456, "access_token": "acces-secret", "expires_at": 2_000_000_000, "refresh_token": "refresh-secret"},
+        headers=auth_headers,
+    )
+    assert r.status_code == 200
+    return "louis"
+
+
+def test_tokens_are_never_returned(api_client, auth_headers, louis) -> None:
+    body = api_client.get(f"/users/{louis}/strava", headers=auth_headers).get_data(as_text=True)
+    assert "secret" not in body
+    data = api_client.get(f"/users/{louis}/strava", headers=auth_headers).get_json()
+    assert data == {"is_strava_connected": True, "strava_id": 123456, "strava_expires_at": 2_000_000_000}
+
+
+def test_tokens_are_stored_encrypted(api_app, louis) -> None:
+    from database.chiffrement import est_chiffre
+    from database.extensions import db
+
+    with api_app.app_context():
+        brut = db.session.execute(db.text('select strava_access_token, strava_refresh_token from "user"')).one()
+    assert all(est_chiffre(v) for v in brut)
+    assert not any("secret" in v for v in brut)
+
+
+def test_disconnect_clears_tokens(api_client, auth_headers, louis) -> None:
+    assert api_client.delete(f"/users/{louis}/strava", headers=auth_headers).status_code == 200
+    data = api_client.get(f"/users/{louis}/strava", headers=auth_headers).get_json()
+    assert data["is_strava_connected"] is False and data["strava_id"] is None
