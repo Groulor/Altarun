@@ -22,6 +22,8 @@ def _set_env_for_tests(tmp_path_factory: pytest.TempPathFactory) -> None:
     """
     os.environ.setdefault("API_TOKEN", "test-bearer-token")
     os.environ.setdefault("INTERNAL_API_TOKEN", "test-internal-token")
+    # Clé Fernet de test (jamais utilisée ailleurs)
+    os.environ.setdefault("STRAVA_TOKEN_KEYS", "ZmFrZS10ZXN0LWtleS0zMi1ieXRlcy1sb25nLWtleSE=")
     os.environ.setdefault("APP_URL", "http://localhost:5001")
     os.environ.setdefault("API_URL", "http://localhost:5000")
     os.environ.setdefault("APP_PUBLIC_URL", "http://localhost:5001")
