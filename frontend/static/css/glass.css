@@ -628,3 +628,20 @@ body.framed .viz-tooltip { font-size: 12px; }
 }
 .page-bg { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
 .page-pins { z-index: 1; }
+
+/* ------------------------------------------------------------------ nouveau compte (aucune activité) */
+.primary-btn.strava { background: #fc4c02; color: #fff; }
+.primary-btn.strava:hover { background: #ff6a2b; }
+.link-btn { align-self: flex-start; margin-top: 8px; padding: 0; border: 0; background: none; color: var(--accent); font: 500 12.5px var(--font); cursor: pointer; }
+.home-empty #home-bottom { visibility: hidden; }
+.panel.onboard { gap: 14px; }
+.onboard-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.onboard-step { display: grid; grid-template-columns: 30px 1fr; gap: 12px; padding: 14px; border-radius: 16px; background: var(--tile); border: 1px solid var(--line); }
+.onboard-step strong { display: block; font-size: 14px; font-weight: 500; color: var(--ink); }
+.onboard-step p { margin: 3px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--ink-3); }
+.onboard-step .primary-btn, .onboard-step .ghost-btn { margin-top: 10px; height: 36px; }
+.onboard-n { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 600; border: 1px solid var(--line); color: var(--ink-2); }
+.onboard-step.done .onboard-n { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.onboard-step.active .onboard-n { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
+.onboard-step.wait { opacity: 0.6; }
+.onboard-clubs { align-self: flex-start; }

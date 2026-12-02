@@ -53,8 +53,9 @@
             return { ...a, date, day: dayKey(date), load: trimp(a, athlete), hours: a.moving_time_min / 60 };
         });
         acts.sort((a, b) => a.date - b.date);
-        const first = startOfDay(acts[0].date);
-        const last = startOfDay(acts[acts.length - 1].date);
+        const today = startOfDay(new Date());
+        const first = acts.length ? startOfDay(acts[0].date) : today;
+        const last = acts.length ? startOfDay(acts[acts.length - 1].date) : today;
         return { meta: payload.meta, athlete, acts, first, last };
     }
 

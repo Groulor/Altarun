@@ -65,6 +65,8 @@
         openSheet("studio");
     }
     let DATA = null;
+    // Démo : séances prévues, messages de club et objectif calés sur le jeu de démo
+    const DEMO = ((document.getElementById("app") || { dataset: {} }).dataset.demo || "on") !== "off";
     let PAYLOAD = null;
     const P = window.AltarunProfile;
 
@@ -1074,10 +1076,11 @@
         const now = pm[pm.length - 1];
         const prof = P.get();
         const today = M.addDays(DATA.last, 1);
-        const days = Math.round((P.raceDate(prof) - today) / M.DAY);
-        const goalPace = prof.race.targetSec / prof.race.distanceKm;
+        const race = prof.race;
+        const days = race ? Math.round((P.raceDate(prof) - today) / M.DAY) : null;
+        const goalPace = race && days >= 0 ? race.targetSec / race.distanceKm : null;
         const sync = DATA.meta.generated_at ? new Date(DATA.meta.generated_at) : null;
-        return { now, prof, today, days, goalPace, sync, short: goalShort(prof.race.distanceKm) };
+        return { now, prof, today, days, goalPace, sync, short: race ? goalShort(race.distanceKm) : null };
     }
 
     function renderGreeting(t) {
@@ -1085,7 +1088,8 @@
         if (!sub) return;
         const st = M.tsbStatus(t.now.tsb);
         const syncTxt = t.sync ? ` · synchronisé avec Strava à ${t.sync.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}` : "";
-        sub.textContent = `${t.prof.race.name} dans ${t.days} jours · forme ${st.label.toLowerCase()}${syncTxt}`;
+        const goal = t.goalPace ? `${t.prof.race.name} dans ${t.days} jours · forme ${st.label.toLowerCase()}` : `Forme ${st.label.toLowerCase()} · ${F.fr(DATA.acts.length)} activités`;
+        sub.textContent = goal + syncTxt;
     }
 
     // ------------------------------------------------------------- colonne de droite
@@ -1102,8 +1106,30 @@
         renderInto(body, { home: true, cardOk: () => false, tileOk: (i) => keep.includes(i) }, ctx);
     }
 
+    /** Hors démo, ou sans objectif : conseil du coach fondé sur la fraîcheur du jour. */
+    function adviceCard(t) {
+        const tsb = t.now.tsb, coachUrl = S.app().dataset.coachUrl;
+        const [title, detail] = tsb < -20
+            ? ["Repos ou footing très facile", `Fraîcheur ${F.signed(tsb)} : la fatigue domine, on récupère.`]
+            : tsb < 0
+                ? ["Footing 45 min en zone 2", `Fraîcheur ${F.signed(tsb)} : phase de charge, on consolide sans forcer.`]
+                : ["5 × 1 000 m allure 10 km", `Fraîcheur ${F.signed(tsb)} : tu es frais, bon jour pour une séance de qualité.`];
+        return h("section", { class: "panel next" },
+            h("div", { class: "next-top" },
+                h("div", { class: "next-titles" },
+                    h("p", { class: "kicker" }, "Conseil du coach · demain"),
+                    h("h2", {}, h("a", { href: coachUrl }, title))),
+                h("div", { class: "next-lead" },
+                    h("span", { class: "avatar sm ai", "aria-hidden": "true" }, "IA"),
+                    h("span", { class: "lead-text" }, h("small", {}, "Proposé par"), h("b", {}, "Coach IA"))),
+                h("a", { class: "round-btn", href: coachUrl, "aria-label": "Ouvrir dans le Coach IA", title: "Ouvrir dans le Coach IA" }, svgIcon(ICON.dots))),
+            h("p", { class: "next-detail" }, detail),
+            t.prof.race ? null : h("button", { type: "button", class: "link-btn", onclick: (e) => P.openEditor({ focus: "race", returnFocus: e.currentTarget }) }, "Définir un objectif de course"));
+    }
+
     /** Prochaine séance du plan (cohérente avec le Coach IA). */
     function nextCard(t) {
+        if (!DEMO || !t.goalPace) return adviceCard(t);
         const P_ = {
             Run: { in: 1, title: "Fractionné 4 × 1 000 m", detail: `Allure ${t.short} · ${F.pace(t.goalPace - 2)} à ${F.pace(t.goalPace + 2)}/km · récup 2 min`, steps: 4, unit: "Répétitions" },
             Tennis: { in: 2, title: "Match de championnat", detail: "Simple · 2 sets gagnants · échauffement 20 min", steps: 3, unit: "Sets" },
@@ -1137,8 +1163,8 @@
         const msgs = [
             { av: "IA", cls: "ai", who: "Coach IA", when: "06:12", text: `Forme ${M.tsbStatus(t.now.tsb).label.toLowerCase()} (TSB ${F.signed(t.now.tsb)}) et ratio ${F.fr(t.now.acwr, 2)}, ${ac.label.toLowerCase()} : feu vert pour la séance de demain.` },
             { av: "S", cls: "strava", who: "Strava", when: time, text: `${week} activités synchronisées cette semaine · dernière : ${last.name.toLowerCase()}.` },
-            { av: "UR", cls: "club", who: "UTT Running", when: "hier", text: "Sortie longue collective samedi, 8 h 30 au lac. 14 participants inscrits." },
-        ];
+            DEMO ? { av: "UR", cls: "club", who: "UTT Running", when: "hier", text: "Sortie longue collective samedi, 8 h 30 au lac. 14 participants inscrits." } : null,
+        ].filter(Boolean);
         return h("section", { class: "panel msgs" },
             h("header", { class: "panel-head" }, h("div", { class: "panel-titles" }, h("h2", {}, "Messages récents")), h("a", { class: "link", href: coachUrl }, "Tout voir")),
             h("div", { class: "msg-list" }, msgs.map((m) => h("div", { class: "msg" },
@@ -1358,6 +1384,11 @@
             }
             T.apply(T.current());
             PAYLOAD = payload;
+            if (!payload.activities || !payload.activities.length) {
+                root.classList.remove("is-loading");
+                renderEmptyHome();
+                return;
+            }
             loadData();
             window.AltarunShellData = { notifications: notifications() };
             S.setSearchProvider(searchProvider);
@@ -1375,6 +1406,34 @@
         }
     }
 
+    /** Nouveau compte : pas encore d'activité. On guide plutôt que d'afficher des graphiques vides. */
+    function renderEmptyHome() {
+        const app = S.app().dataset;
+        const linked = app.strava === "on";
+        const profiled = P.isSet();
+        $("dashboard").classList.add("home-empty");
+        $("dash-toolbar").replaceChildren();
+        $("home-bottom").replaceChildren();
+        $("home-map").replaceChildren();
+        const sub = $("greet-sub");
+        if (sub) sub.textContent = linked ? "Ton historique Strava est en cours d'import." : "Bienvenue. Lie ton compte Strava pour commencer.";
+        const step = (n, title, text, state, action) => h("li", { class: `onboard-step ${state}` },
+            h("span", { class: "onboard-n", "aria-hidden": "true" }, state === "done" ? "✓" : String(n)),
+            h("div", {}, h("strong", {}, title), h("p", {}, text), action || null));
+        const panelNode = h("section", { class: "panel onboard" },
+            h("header", { class: "panel-head" }, h("div", { class: "panel-titles" }, h("h2", {}, "Bienvenue sur Altarun"), h("p", { class: "sub" }, "Trois étapes pour activer ton tableau de bord"))),
+            h("ol", { class: "onboard-steps" },
+                step(1, "Lier Strava", linked ? "Compte lié." : "Ton historique est importé une fois, puis chaque séance arrive toute seule.", linked ? "done" : "todo",
+                    linked ? null : h("a", { class: "primary-btn strava", href: app.stravaUrl || app.settingsUrl }, "Lier mon compte Strava")),
+                step(2, "Import de l'historique", linked ? "En cours : tes séances apparaîtront ici dès qu'elles sont synchronisées." : "Automatique après la liaison.", linked ? "active" : "wait"),
+                step(3, "Profil sportif", profiled ? "Objectifs et fréquences cardiaques enregistrés." : "Objectifs, FC max et de repos : ils servent au calcul de ta charge.", profiled ? "done" : "todo",
+                    profiled ? null : h("button", { type: "button", class: "ghost-btn", onclick: (e) => P.openEditor({ focus: "targets", returnFocus: e.currentTarget }) }, "Remplir mon profil"))),
+            h("a", { class: "link onboard-clubs", href: app.clubsUrl }, "En attendant, rejoins ou crée un club →"));
+        $("home-right").replaceChildren(panelNode);
+        window.AltarunShellData = { notifications: linked ? [] : [{ icon: "S", kind: "strava", title: "Strava", text: "Lie ton compte pour importer tes activités", time: "", href: app.settingsUrl }] };
+        if (!renderEmptyHome.bound) { renderEmptyHome.bound = true; P.onChange(() => renderEmptyHome()); }
+    }
+
     function notifications() {
         const t = todayCtx();
         const time = t.sync ? t.sync.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "";
@@ -1382,8 +1441,8 @@
         return [
             { icon: "S", kind: "strava", title: "Synchronisation Strava", text: `${DATA.acts.length} activités à jour dans fct_activities`, time },
             { icon: "IA", kind: "ai", title: "Coach IA", text: "Ta séance de demain est prête", time: "06:12", href: app.coachUrl },
-            { icon: "◎", title: t.prof.race.name, text: `J-${t.days} · objectif ${F.hms ? F.hms(t.prof.race.targetSec) : ""}`, time: "" },
-        ];
+            t.goalPace ? { icon: "◎", title: t.prof.race.name, text: `J-${t.days} · objectif ${F.hms ? F.hms(t.prof.race.targetSec) : ""}`, time: "" } : null,
+        ].filter(Boolean);
     }
 
     document.addEventListener("DOMContentLoaded", init);

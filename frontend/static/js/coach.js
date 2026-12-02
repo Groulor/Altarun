@@ -23,6 +23,8 @@
     const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
     let CTX = null;
+    // Démo : conversation d'exemple et réponses calées sur le jeu de démo
+    const DEMO = ((document.getElementById("app") || { dataset: {} }).dataset.demo || "on") !== "off";
 
     // ------------------------------------------------------------- DOM
     function h(tag, attrs, ...children) {
@@ -49,10 +51,10 @@
     function buildContext(payload) {
         const prof = P.get();
         payload.meta.athlete = { ...payload.meta.athlete, hr_max: prof.hrMax, hr_rest: prof.hrRest };
-        const goal = {
+        const goal = prof.race ? {
             name: prof.race.name, date: P.raceDate(prof), distance: prof.race.distanceKm, targetSec: prof.race.targetSec,
             short: P.distanceOf(prof.race.distanceKm).short, updatedAt: prof.updatedAt,
-        };
+        } : null;
         const D = M.prepare(payload);
         const today = M.addDays(D.last, 1); // données synchronisées jusqu'à la veille
         const tomorrow = M.addDays(today, 1);
@@ -61,8 +63,8 @@
         const runs = D.acts.filter((a) => a.sport_type === "Run");
         const races = runs.filter((a) => a.workout_type === "race");
         const best5k = races.filter((r) => Math.abs(r.distance_km - 5) < 0.1).sort((a, b) => a.moving_time_min - b.moving_time_min)[0];
-        const bestSame = races.filter((r) => Math.abs(r.distance_km - goal.distance) < 0.2).sort((a, b) => a.moving_time_min - b.moving_time_min)[0];
-        const predRace = M.riegel(best5k.moving_time_min * 60, 5, goal.distance);
+        const bestSame = goal ? races.filter((r) => Math.abs(r.distance_km - goal.distance) < 0.2).sort((a, b) => a.moving_time_min - b.moving_time_min)[0] : null;
+        const predRace = goal && best5k ? M.riegel(best5k.moving_time_min * 60, 5, goal.distance) : null;
         const lastQuality = runs.filter((a) => a.workout_type === "intervals" || a.workout_type === "tempo").slice(-1)[0];
         const lastTennis = D.acts.filter((a) => a.sport_type === "Tennis").slice(-1)[0];
 
@@ -71,10 +73,10 @@
         const pool = M.inRange(D.acts, from26, D.last);
         const tDays = new Set(pool.filter((a) => a.sport_type === "Tennis").map((a) => a.day));
         const easy = pool.filter((a) => a.sport_type === "Run" && a.workout_type === "easy");
-        const paceOf = (rs) => (M.sum(rs, (r) => r.moving_time_min) * 60) / M.sum(rs, (r) => r.distance_km);
+        const paceOf = (rs) => { const km = M.sum(rs, (r) => r.distance_km); return km ? (M.sum(rs, (r) => r.moving_time_min) * 60) / km : null; };
         const after = easy.filter((r) => tDays.has(M.dayKey(M.addDays(r.date, -1))));
         const fresh = easy.filter((r) => !tDays.has(M.dayKey(M.addDays(r.date, -1))));
-        const tennisEffect = paceOf(after) - paceOf(fresh);
+        const tennisEffect = after.length >= 3 && fresh.length >= 3 ? paceOf(after) - paceOf(fresh) : null;
         const easyPace = paceOf(M.inRange(D.acts, M.addDays(D.last, -41), D.last).filter((a) => a.sport_type === "Run" && a.workout_type === "easy"));
 
         // Efficacité aérobie : premier vs dernier trimestre des 12 derniers mois
@@ -91,9 +93,10 @@
 
         return {
             D, goal, today, tomorrow, now, best5k, bestSame, predRace, lastQuality, lastTennis, tennisEffect, easyPace,
-            efGain: ((efEnd - efStart) / efStart) * 100, weekKm, avg4,
-            daysToGoal: Math.round((goal.date - today) / M.DAY),
-            goalPace: goal.targetSec / goal.distance,
+            efGain: efStart && efEnd ? ((efEnd - efStart) / efStart) * 100 : null, weekKm, avg4,
+            daysToGoal: goal ? Math.round((goal.date - today) / M.DAY) : null,
+            goalPace: goal ? goal.targetSec / goal.distance : null,
+            easyPaceOk: easyPace || 360,
         };
     }
 
@@ -169,8 +172,22 @@
     }
 
     // ------------------------------------------------------------- réponses
+    /** Sans objectif de course ou sans assez de données : conseil fondé sur la seule fraîcheur. */
+    function replyTomorrowGeneric(c) {
+        const tsb = c.now.tsb;
+        return [
+            rich(tsb < -20
+                ? `Ta fraîcheur est à **${F.signed(tsb)}** : la fatigue domine. Demain, repos ou 30 min très facile.`
+                : tsb < 0
+                    ? `Ta fraîcheur est à **${F.signed(tsb)}**, tu es en phase de charge. Demain : footing de 40 à 50 min en zone 2${c.easyPace ? `, vers ${F.pace(c.easyPace)}/km` : ""}.`
+                    : `Ta fraîcheur est à **${F.signed(tsb)}**, tu es frais. C'est un bon jour pour une séance de qualité : 5 × 1 000 m à allure 10 km, 2 min de récupération.`),
+            c.goal ? null : rich("Pour un plan construit autour d'une course, définis ton objectif dans ton profil sportif."),
+        ];
+    }
+
     function replyTomorrow(c) {
-        const tennisDays = Math.round((c.today - M.startOfDay(c.lastTennis.date)) / M.DAY);
+        if (!c.goal || c.daysToGoal < 0 || !c.best5k || !c.easyPace) return replyTomorrowGeneric(c);
+        const tennisDays = c.lastTennis ? Math.round((c.today - M.startOfDay(c.lastTennis.date)) / M.DAY) : null;
         return [
             rich(`Demain, ${longDate(c.tomorrow)} : **4 × 1 000 m à allure ${c.goal.short}**, soit ${F.pace(c.goalPace)}/km.`),
             c.daysToGoal < 0
@@ -184,12 +201,16 @@
             rich(c.now.tsb > 5
                 ? `Ta fraîcheur est déjà à ${F.signed(c.now.tsb)} après une semaine plus légère. L'enjeu de l'affûtage est donc de garder ta forme de fond (CTL ${F.fr(c.now.ctl)}) : c'est pour ça qu'on maintient des séances à allure ${c.goal.short} jusqu'au bout.`
                 : `Ta forme de fond (CTL ${F.fr(c.now.ctl)}) reste stable pendant que la fatigue redescend : on vise une fraîcheur (TSB) autour de +10 le jour de la course, contre ${F.signed(c.now.tsb)} aujourd'hui.`),
-            rich(`Point d'attention : ${tennisDays <= 1 ? "tu as joué au tennis hier soir" : "pense au tennis"}. Sur tes 26 dernières semaines, tes footings sont **${F.signed(c.tennisEffect, 0)} s/km** plus lents le lendemain d'un tennis. Pas de tennis ce soir, pour arriver frais demain.`),
+            c.tennisEffect != null ? rich(`Point d'attention : ${tennisDays <= 1 ? "tu as joué au tennis hier soir" : "pense au tennis"}. Sur tes 26 dernières semaines, tes footings sont **${F.signed(c.tennisEffect, 0)} s/km** plus lents le lendemain d'un tennis. Pas de tennis ce soir, pour arriver frais demain.`) : null,
         ];
     }
 
     function replyLastSession(c) {
-        const q = c.lastQuality;
+        const q = c.lastQuality || c.D.acts[c.D.acts.length - 1];
+        if (!c.lastQuality) return [
+            rich(`Ta dernière activité date de ${longDate(q.date)} : ${q.name}, ${F.fr(q.moving_time_min)} min.`),
+            statBlock([["Durée", `${F.fr(q.moving_time_min)} min`], ["FC moyenne", `${q.avg_hr} bpm`], ["FC max", `${q.max_hr} bpm`], ["Charge", `${F.fr(q.load)} TRIMP`]]),
+        ];
         return [
             rich(`Ta dernière séance qualité date de ${longDate(q.date)} : ${q.name.toLowerCase()}, ${F.fr(q.distance_km, 1)} km au total. Elle est solide, fractions régulières et FC maîtrisée.`),
             statBlock([["Distance", `${F.fr(q.distance_km, 1)} km`], ["FC moyenne", `${q.avg_hr} bpm`], ["FC max", `${q.max_hr} bpm`], ["Charge", `${F.fr(q.load)} TRIMP`]]),
@@ -205,14 +226,18 @@
     }
 
     function replyTennis(c) {
+        if (c.tennisEffect == null) return [rich("Je n'ai pas encore assez de séances de tennis et de footings pour mesurer l'effet du tennis sur ta course. Il m'en faut au moins trois de chaque sur 26 semaines.")];
+        if (!c.goal) return [rich(`Sur tes 26 dernières semaines, tes footings sont **${F.signed(c.tennisEffect, 0)} s/km** plus lents le lendemain d'un tennis. Garde 48 h entre un tennis et une séance de qualité.`)];
         return [rich(`Sur tes 26 dernières semaines, tes footings sont **${F.signed(c.tennisEffect, 0)} s/km** plus lents le lendemain d'un tennis. D'ici ton ${c.goal.short}, garde le tennis au moins 48 h avant les séances à allure semi, et coupe-le complètement les 3 jours avant la course.`)];
     }
 
     function replyGoal(c) {
         const g = c.goal;
+        if (!g) return [rich("Tu n'as pas encore d'objectif de course. Renseigne-le dans ton profil sportif (course, date, chrono visé) et je construirai la préparation autour.")];
+        if (c.daysToGoal < 0) return [rich(`Ton objectif (${g.name}, ${longDate(g.date)}) est passé. Mets à jour ton profil sportif pour fixer le prochain.`)];
         return [
-            rich(`Ton objectif : **${F.hms(g.targetSec)}** au ${g.short} du ${longDate(g.date)} (${g.name}), soit ${F.pace(c.goalPace)}/km. ${c.bestSame ? `Ton RP sur la distance est ${F.hms(c.bestSame.moving_time_min * 60)} et ton` : "Ton"} 5 km (${F.hms(c.best5k.moving_time_min * 60)}) prédit ${F.hms(c.predRace)}.`),
-            rich(`Ton efficacité aérobie progresse de ${F.signed(c.efGain, 1)} % en un an : c'est ce qui rend l'objectif atteignable. Pars sur ${F.pace(c.goalPace + 3)}/km les 5 premiers km, puis cale-toi à l'allure cible.`),
+            rich(`Ton objectif : **${F.hms(g.targetSec)}** au ${g.short} du ${longDate(g.date)} (${g.name}), soit ${F.pace(c.goalPace)}/km.${c.bestSame ? ` Ton RP sur la distance est ${F.hms(c.bestSame.moving_time_min * 60)}.` : ""}${c.predRace ? ` Ton 5 km (${F.hms(c.best5k.moving_time_min * 60)}) prédit ${F.hms(c.predRace)}.` : " Je n'ai pas encore de 5 km chronométré pour faire une prédiction."}`),
+            c.efGain == null ? null : rich(`Ton efficacité aérobie progresse de ${F.signed(c.efGain, 1)} % en un an : c'est ce qui rend l'objectif atteignable. Pars sur ${F.pace(c.goalPace + 3)}/km les 5 premiers km, puis cale-toi à l'allure cible.`),
         ];
     }
 
@@ -223,12 +248,18 @@
         if (/(forme|fatigue|fraicheur|tsb|recup)/.test(t)) return replyForm(c);
         if (/tennis/.test(t)) return replyTennis(c);
         if (/(semi|marathon|objectif|chrono|record|predict|temps|course)/.test(t)) return replyGoal(c);
-        return [rich(`Je peux t'aider sur ta prochaine séance, ta forme du jour, ta préparation du ${c.goal.short} ou l'impact de tes autres sports sur la course. Pose-moi ta question.`)];
+        return [rich(`Je peux t'aider sur ta prochaine séance, ta forme du jour, ${c.goal ? `ta préparation du ${c.goal.short}` : "ton objectif"} ou l'impact de tes autres sports sur la course. Pose-moi ta question.`)];
     }
 
     // ------------------------------------------------------------- historique
     /** Échange du mardi 29 septembre (après le 6 × 1 000 m). */
     function history(c) {
+        if (!DEMO || !c.lastQuality || !c.best5k || !c.goal) {
+            return [
+                { day: "Aujourd'hui" },
+                { from: "coach", time: nowTime(), nodes: [rich(`Salut ! J'ai analysé tes ${F.fr(c.D.acts.length)} activités. Demande-moi ta prochaine séance, ta forme du jour${c.goal ? ` ou où tu en es pour ton ${c.goal.short}` : ""}.`)] },
+            ];
+        }
         const q = c.lastQuality;
         const reps = [221, 223, 220, 222, 224, 221].map((sec, i) => ({ sec, hr: 168 + i + (i > 3 ? 1 : 0) }));
         const avg = M.mean(reps, (r) => r.sec);
@@ -255,7 +286,7 @@
         const isMe = msg.from === "me";
         return h("div", { class: `coach-msg ${isMe ? "me" : "bot"}` },
             isMe ? null : h("div", { class: "coach-avatar", "aria-hidden": "true" }, "IA"),
-            h("div", { class: "coach-bubble" }, ...msg.nodes, h("div", { class: "coach-time" }, msg.time)));
+            h("div", { class: "coach-bubble" }, ...msg.nodes.filter(Boolean), h("div", { class: "coach-time" }, msg.time)));
     }
 
     function nowTime() {
@@ -272,7 +303,7 @@
         const body = msgNode.querySelector(".coach-bubble");
         const time = body.querySelector(".coach-time");
         log.appendChild(msgNode);
-        for (const n of nodes) {
+        for (const n of nodes.filter(Boolean)) {
             if (n.tagName === "P" && !reduce) {
                 const full = [...n.childNodes].map((c) => ({ strong: c.nodeName === "STRONG", text: c.textContent }));
                 const p = h("p", {});
@@ -340,12 +371,19 @@
         // Panneau de contexte : ce que le coach « voit »
         const st = M.tsbStatus(c.now.tsb);
         const side = h("aside", { class: "coach-side" },
+            !c.goal ? h("div", { class: "coach-side-card goal" },
+                h("span", { class: "coach-side-kicker" }, "Objectif"),
+                h("strong", { class: "coach-side-big" }, "Aucune course prévue"),
+                h("span", {}, "Ajoute une course et un chrono visé : le coach construira la préparation."),
+                h("div", { class: "coach-side-source" },
+                    h("span", {}, "Profil sportif"),
+                    h("button", { type: "button", class: "coach-link", onclick: (e) => P.openEditor({ focus: "race", returnFocus: e.currentTarget }) }, "Définir"))) :
             h("div", { class: "coach-side-card goal" },
                 h("span", { class: "coach-side-kicker" }, "Objectif"),
                 h("strong", { class: "coach-side-big" }, c.goal.name),
-                h("span", {}, `${cap(longDate(c.goal.date))} · J-${c.daysToGoal}`),
+                h("span", {}, `${cap(longDate(c.goal.date))} · ${c.daysToGoal >= 0 ? `J-${c.daysToGoal}` : "passée"}`),
                 h("div", { class: "coach-side-goal" }, h("span", {}, "Cible"), h("strong", {}, F.hms(c.goal.targetSec)), h("span", {}, `${F.pace(c.goalPace)}/km`)),
-                h("div", { class: "coach-side-goal" }, h("span", {}, "Prédiction"), h("strong", {}, F.hms(c.predRace)), h("span", {}, `${F.pace(c.predRace / c.goal.distance)}/km`)),
+                c.predRace ? h("div", { class: "coach-side-goal" }, h("span", {}, "Prédiction"), h("strong", {}, F.hms(c.predRace)), h("span", {}, `${F.pace(c.predRace / c.goal.distance)}/km`)) : null,
                 h("div", { class: "coach-side-source" },
                     h("span", {}, `Défini dans ton profil sportif le ${P.frDate(c.goal.updatedAt)}`),
                     h("button", { type: "button", class: "coach-link", onclick: (e) => P.openEditor({ focus: "race", returnFocus: e.currentTarget }) }, "Modifier"))),
@@ -357,11 +395,11 @@
                     ["Ratio aigu / chronique", F.fr(c.now.acwr, 2)],
                     ["Course cette semaine", `${F.fr(c.weekKm, 1)} km`],
                     ["Moyenne 4 semaines", `${F.fr(c.avg4, 1)} km`],
-                    ["RP 5 km", F.hms(c.best5k.moving_time_min * 60)],
-                    c.bestSame && c.goal.short !== "5 km" ? [`RP ${c.goal.short}`, F.hms(c.bestSame.moving_time_min * 60)] : null,
+                    c.best5k ? ["RP 5 km", F.hms(c.best5k.moving_time_min * 60)] : null,
+                    c.bestSame && c.goal && c.goal.short !== "5 km" ? [`RP ${c.goal.short}`, F.hms(c.bestSame.moving_time_min * 60)] : null,
                     ["FC max / repos (profil)", `${P.get().hrMax} / ${P.get().hrRest} bpm`],
-                    ["Effet tennis la veille", `${F.signed(c.tennisEffect, 0)} s/km`],
-                    ["Efficacité aérobie (12 mois)", `${F.signed(c.efGain, 1)} %`],
+                    c.tennisEffect != null ? ["Effet tennis la veille", `${F.signed(c.tennisEffect, 0)} s/km`] : null,
+                    c.efGain != null ? ["Efficacité aérobie (12 mois)", `${F.signed(c.efGain, 1)} %`] : null,
                 ].filter(Boolean).map(([k, v]) => h("div", { class: "coach-side-row" }, h("span", {}, k), h("strong", {}, v))),
                 h("p", { class: "coach-side-note" }, "Calculé à partir de tes activités synchronisées et de ton profil sportif.")));
 
@@ -369,11 +407,31 @@
         requestAnimationFrame(() => (log.scrollTop = log.scrollHeight));
     }
 
+    /** Aucune activité : on explique quoi faire plutôt que d'afficher un chat vide. */
+    function renderEmpty(root) {
+        const app = document.getElementById("app").dataset;
+        const linked = app.strava === "on";
+        root.replaceChildren(h("div", { class: "coach" },
+            h("section", { class: "coach-chat empty-state" },
+                h("header", { class: "coach-head" },
+                    h("div", { class: "coach-avatar big", "aria-hidden": "true" }, "IA"),
+                    h("div", {}, h("strong", {}, "Coach Altarun"), h("span", { class: "coach-status" }, linked ? "En attente de tes premières activités" : "Strava non connecté"))),
+                h("div", { class: "empty-body" },
+                    h("h2", {}, linked ? "Tes activités arrivent." : "Le coach a besoin de tes séances."),
+                    h("p", {}, linked
+                        ? "Ton compte Strava est lié : l'historique est en cours d'import. Le coach s'active dès que tes premières séances sont synchronisées."
+                        : "Lie ton compte Strava : ton historique est importé une fois, puis chaque nouvelle séance arrive automatiquement. Le coach calcule ensuite ta forme, ta charge et ta prochaine séance."),
+                    h("div", { class: "empty-actions" },
+                        linked ? null : h("a", { class: "primary-btn strava", href: app.stravaUrl || app.settingsUrl }, "Lier mon compte Strava"),
+                        h("button", { type: "button", class: "ghost-btn", onclick: (e) => P.openEditor({ focus: "race", returnFocus: e.currentTarget }) }, "Remplir mon profil sportif"))))));
+    }
+
     async function init() {
         const root = document.getElementById("coach");
         if (!root) return;
         try {
             const payload = window.ALTARUN_DATA || (await (await fetch(root.dataset.source, { credentials: "same-origin" })).json());
+            if (!payload.activities || !payload.activities.length) return renderEmpty(root);
             CTX = buildContext(payload);
             render(root);
             P.onChange(() => { CTX = buildContext(payload); render(root); });

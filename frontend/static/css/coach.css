@@ -141,3 +141,11 @@ body.fond-aurore .coach-chat, body.fond-aurore .coach-side-card {
 .page-pins .map-pin.to-right { transform: translate(-16px, calc(-100% + 5px)); align-items: flex-start; }
 .page-pins .map-pin.to-left i, .page-pins .map-pin.to-left::after { margin-right: 11px; }
 .page-pins .map-pin.to-right i, .page-pins .map-pin.to-right::after { margin-left: 11px; }
+
+/* coach sans activité */
+.coach-chat.empty-state { grid-column: 1 / -1; }
+.empty-body { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 12px; max-width: 560px; padding: 24px 28px; }
+.empty-body h2 { margin: 0; font-size: 26px; font-weight: 400; letter-spacing: -0.02em; color: var(--ink); }
+.empty-body p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--ink-2); }
+.empty-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.empty-actions .ghost-btn { height: 42px; padding: 0 18px; }
