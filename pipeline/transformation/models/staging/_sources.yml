@@ -1,0 +1,9 @@
+version: 2
+
+sources:
+  - name: strava_source         # Le surnom qu'on utilise dans dbt
+    database: dashboardstrava-grafana  # Ton ID Projet Google (vérifie que c'est le bon)
+    schema: strava_data         # Ton Dataset BigQuery
+    tables:
+      - name: table_activites    ## <--- LE NOM PROPRE (Surnom)
+        identifier: raw_activities # (Optionnel) <--- LE VRAI NOM (Moche) dans BigQuery

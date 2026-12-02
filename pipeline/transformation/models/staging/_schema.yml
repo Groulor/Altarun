@@ -1,0 +1,11 @@
+version: 2
+
+models:
+  - name: all_activities
+    description: "Vue nettoyée et aplatie des activités Strava issues du JSON."
+    columns:
+      - name: activity_id
+        description: "L'identifiant unique Strava."
+        tests:
+          - unique
+          - not_null
