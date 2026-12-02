@@ -27,7 +27,6 @@ from services.strava_tokens import JetonIndisponible, jeton_valide as jeton_stra
 from services.strava_service import (
     disconnect_user as disconnect_strava_user,
     get_strava_payload,
-    list_connected_users as list_connected_strava_users,
     update_user_tokens as update_strava_tokens,
 )
 
@@ -242,32 +241,6 @@ def update_user_password(username):
     user.password_hash = generate_password_hash(new_password)
     db.session.commit()
     return {'message': 'Password updated successfully'}, 200
-
-@app.after_request
-def _marquer_routes_obsoletes(response):
-    if request.path == '/etl/stravausers':
-        # Obsolète (ADR 0007) : renvoie les jetons de tous les utilisateurs en un seul appel.
-        # Gardée pour l'ancien script pipeline/ingestion/main.py, supprimée à l'étape M3.
-        response.headers['Deprecation'] = 'true'
-        response.headers['Link'] = '</internal/strava/athletes/{id}/token>; rel="successor-version"'
-    return response
-
-
-@app.route('/etl/stravausers', methods=['GET', 'PUT'])
-def list_strava_users():
-    app.logger.warning("Route obsolète /etl/stravausers appelée (%s) : utiliser /internal/strava/athletes/<id>/token", request.method)
-    if request.method == 'PUT':
-        data = request.get_json()
-        username = data.get('username')
-        user = User.query.filter_by(username=username).first()
-        if not user:
-            return jsonify({'error': 'User not found'}), 404
-        # L'ETL pilote lui-même le flag is_strava_connected (mark_connected=False).
-        update_strava_tokens(user, data, mark_connected=False)
-        return {'message': 'Strava data updated successfully'}, 200
-
-    return jsonify(list_connected_strava_users())
-
 
 @app.route('/internal/strava/athletes/<int:athlete_id>/token', methods=['POST'])
 def internal_strava_token(athlete_id):

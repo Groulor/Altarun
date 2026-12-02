@@ -23,24 +23,6 @@ from database.models import User
 from services.strava_sync import arreter_import, demarrer_import, etat_public
 
 
-def list_connected_users() -> list[dict]:
-    """Retourne la liste des utilisateurs connectés à Strava avec leurs tokens.
-
-    Utilisé par le pipeline ETL pour rafraîchir les activités côté data stack.
-    """
-    users = User.query.filter_by(is_strava_connected=True).all()
-    return [
-        {
-            "username": u.username,
-            "strava_id": u.strava_id,
-            "access_token": u.strava_access_token,
-            "expires_at": u.strava_expires_at,
-            "refresh_token": u.strava_refresh_token,
-        }
-        for u in users
-    ]
-
-
 def get_strava_payload(user: User) -> dict:
     """État de la connexion Strava d'un utilisateur, prêt pour ``jsonify``.
 
@@ -64,8 +46,8 @@ def update_user_tokens(user: User, data: dict, *, mark_connected: bool = True) -
 
     Si ``mark_connected`` est ``True`` (cas de la route
     ``/users/<username>/strava`` PUT), force ``is_strava_connected`` à
-    ``True``. Sinon (cas de l'ETL ``/etl/stravausers`` PUT), respecte la
-    valeur fournie dans ``data`` si présente.
+    ``True`` et démarre l'import d'historique. Sinon, respecte la valeur
+    fournie dans ``data`` si présente.
     """
     ancien_strava_id = user.strava_id
     if mark_connected:

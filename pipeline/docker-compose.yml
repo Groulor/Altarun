@@ -5,20 +5,8 @@ networks:
     name: docker-stack_local-network
 
 services:
-  strava_elt_ingestion:
-    build: ./ingestion
-    container_name: strava_elt_ingestion
-    env_file:
-      - ingestion/.env
-    networks:
-      local-network:
-        ipv4_address: 172.20.10.3
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m" #On fait des fichiers de logs de 10mo
-        max-file: "3" #On conserve que 3 fichiers de logs
-    
+  # L'ingestion tourne désormais dans les workers du docker-compose racine (altarun_ingestion).
+  # La transformation dbt reste ici jusqu'à l'étape M5 (Dagster).
   strava_elt_transformation:
     build: ./transformation
     container_name: strava_elt_transformation
