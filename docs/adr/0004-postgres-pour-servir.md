@@ -1,6 +1,6 @@
 # 0004. Postgres pour servir l'app, BigQuery pour l'analyse
 
-- **Statut** : Proposée
+- **Statut** : Acceptée (2 décembre 2026 : délai d'affichage de 10 min validé par l'équipe)
 - **Date** : 2026-12-02
 
 ## Contexte
@@ -19,7 +19,7 @@ La base de l'app est en SQLite, qui n'accepte qu'un seul écrivain à la fois.
 ## Alternatives écartées
 - **Interroger BigQuery directement, avec un cache.** Le premier chargement de chaque utilisateur reste lent et facturé, et le cache doit être invalidé à chaque nouvelle séance.
 - **BI Engine (accélérateur en mémoire de BigQuery).** Il réduit la latence mais pas le modèle de coût ni la limite de concurrence, et il est payant en continu.
-- **Un chemin rapide** : le worker écrit directement dans Postgres en plus de BigQuery. L'affichage serait quasi instantané, mais la transformation existerait en deux exemplaires (Python et SQL), avec un risque de divergence. Écarté tant que le délai d'un cycle dbt (≤ 10 min) est acceptable. C'est la question 2 de la section 14 du document d'architecture.
+- **Un chemin rapide** : le worker écrit directement dans Postgres en plus de BigQuery. L'affichage serait quasi instantané, mais la transformation existerait en deux exemplaires (Python et SQL), avec un risque de divergence. Écarté : l'équipe a validé un délai d'affichage de 10 min (un cycle dbt).
 
 ## Conséquences
 - **L'app tient la charge comme une app web classique** : lectures indexées, temps de réponse en millisecondes, montée en charge par réplicas de lecture si besoin.

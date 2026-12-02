@@ -350,10 +350,12 @@ Chaque étape est livrable seule et ne casse pas la précédente.
 | M6 | Copie vers Postgres, route `/athletes/<id>/activities`, cache Redis, `DASHBOARD_SOURCE=bigquery` en recette | |
 | M7 | Simulateur Strava, tests de charge, tableaux de bord Grafana | |
 
-## 14. Questions à trancher en équipe
+## 14. Décisions de l'équipe
 
-1. **Où vit le code d'ingestion ?** Proposition : on garde `StravaProject-ELT` pour l'ingestion (workers, récepteur) et dbt, et `Altarun-app` pour l'app et l'API. Alternative : un seul dépôt.
-2. **Délai d'affichage cible de 10 min** (un cycle dbt). Est-ce acceptable, ou faut-il un chemin rapide qui écrit directement dans Postgres ? Ce chemin doublerait la logique de transformation ; il est écarté dans [ADR 0004](../adr/0004-postgres-pour-servir.md).
-3. **Profondeur de l'enrichissement** : zones cardio sur 26 semaines (proposition) ou sur tout l'historique, au prix de beaucoup plus de quota ?
-4. **Limites Strava à demander**, avec l'accord existant : athlètes et requêtes. Le tableau de la section 5 donne les ordres de grandeur.
-5. **Grafana** : continue-t-il à lire BigQuery directement pour les analyses internes, ou passe-t-il par les marts ?
+| # | Question | Décision (2 décembre 2026) |
+|---|---|---|
+| 1 | Où vit le code d'ingestion ? | **Ouverte** : regroupement en un seul dépôt recommandé (le contrat `fct_activities` est partagé par dbt, l'API et le front), à confirmer par l'équipe. |
+| 2 | Délai d'affichage cible | **10 min acceptées.** Pas de chemin rapide vers Postgres ([ADR 0004](../adr/0004-postgres-pour-servir.md) acceptée). |
+| 3 | Profondeur de l'enrichissement | **Zones cardio sur 26 semaines.** L'historique complet (résumés) sert au Coach IA ; les records sur l'entraînement viennent d'un enrichissement d'appoint des courses à pied, sur le quota inutilisé ([ADR 0008](../adr/0008-historique-progressif.md) acceptée). |
+| 4 | Limites à demander à Strava | **À vérifier** dans le tableau de bord API de l'application : la capacité en athlètes doit couvrir les testeurs réels. Les milliers d'utilisateurs sont joués par le simulateur, sans demande à Strava. |
+| 5 | Grafana sur BigQuery | **Non.** Grafana sert uniquement à la supervision (Prometheus). La vue `all_activities` et les tableaux de bord Grafana sur BigQuery sont retirés à l'étape M5. |
