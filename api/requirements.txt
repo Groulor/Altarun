@@ -8,3 +8,4 @@ pyotp
 google-cloud-bigquery
 psycopg[binary]
 alembic
+cryptography

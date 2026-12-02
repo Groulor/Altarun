@@ -22,15 +22,19 @@ import argparse
 import logging
 import os
 
-from sqlalchemy import create_engine, func, select, text
+from sqlalchemy import Text, create_engine, func, select, text, type_coerce
 
 from database import models  # noqa: F401  (enregistre les tables)
 from database.bootstrap import prepare_database
+from database.chiffrement import TexteChiffre, dechiffrer, est_chiffre
 from database.config import database_url
 from database.extensions import db
 
 log = logging.getLogger("altarun.transfert")
 BATCH = 500
+COLONNES_CHIFFREES = {
+    c.name for t in db.metadata.tables.values() for c in t.columns if isinstance(c.type, TexteChiffre)
+}
 
 
 class TransfertError(RuntimeError):
@@ -60,7 +64,7 @@ def transfer(source: str, target_url: str | None = None) -> dict[str, int]:
                 raise TransfertError("La base cible contient déjà des utilisateurs : transfert refusé")
             with src.connect() as inp:
                 for table in tables:
-                    rows = [dict(r._mapping) for r in inp.execute(select(table))]
+                    rows = [_en_clair(dict(r._mapping)) for r in inp.execute(_lecture_brute(table))]
                     for i in range(0, len(rows), BATCH):
                         out.execute(table.insert(), rows[i : i + BATCH])
                     counts[table.name] = len(rows)
@@ -72,6 +76,21 @@ def transfer(source: str, target_url: str | None = None) -> dict[str, int]:
         src.dispose()
         dst.dispose()
     return counts
+
+
+def _lecture_brute(table):
+    """Lit les colonnes chiffrées telles qu'elles sont stockées, sans tenter de les déchiffrer :
+    une base antérieure à la migration 0002 contient des jetons Strava en clair."""
+    return select(*[
+        type_coerce(c, Text).label(c.name) if isinstance(c.type, TexteChiffre) else c
+        for c in table.columns
+    ])
+
+
+def _en_clair(row: dict) -> dict:
+    """Remet en clair les valeurs déjà chiffrées : la table cible les chiffrera à l'écriture."""
+    return {k: dechiffrer(v) if isinstance(v, str) and est_chiffre(v) and k in COLONNES_CHIFFREES else v
+            for k, v in row.items()}
 
 
 def _reset_sequences(conn, tables) -> None:

@@ -175,7 +175,7 @@ Le fichier `api/gcp-key.json` (clé de service Google Cloud pour BigQuery) doit 
 - **Routes** : déclarées en plat dans `main.py` (api) et `app.py` (frontend). Pas (encore) de blueprints. Si un fichier dépasse 1000 lignes, c'est le moment de découper.
 - **DB** : toujours passer par `db.session.commit()` après une modification. Utiliser `try/except` + `rollback()` pour les contraintes d'unicité.
 - **API responses** : retourner `({...}, status_code)`. Privilégier `jsonify()` pour les listes.
-- **Sécurité** : ne jamais logger un token Strava, un mot de passe, une `API_TOKEN` ni le contenu de `gcp-key.json`. Hasher tous les mots de passe avec `werkzeug.security`.
+- **Sécurité** : ne jamais logger un token Strava, un mot de passe, une `API_TOKEN` ni le contenu de `gcp-key.json`. Hasher tous les mots de passe avec `werkzeug.security`. Les jetons Strava sont chiffrés en base (`TexteChiffre`, clés dans `STRAVA_TOKEN_KEYS`) et ne sortent de l'API que par `/internal/strava/athletes/<id>/token`, réservée au jeton `INTERNAL_API_TOKEN`. Ne jamais les ajouter à une autre réponse.
 - **Photos utilisateurs** : stockées en `LargeBinary` directement en base (pas de filesystem).
 
 ## Avant de modifier

@@ -147,12 +147,6 @@ def update_strava_connection(username, strava_id, access_token, expires_at, refr
     }, headers=HEADERS)
     return r.status_code == 200
 
-def get_strava_connection(username):
-    r = requests.get(f"{BASE_URL}/users/{username}/strava", headers=HEADERS)
-    if r.status_code == 200:
-        return r.json()
-    return None
-
 def disconnect_strava(username):
     r = requests.delete(f"{BASE_URL}/users/{username}/strava", headers=HEADERS)
     return r.status_code == 200

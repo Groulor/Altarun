@@ -10,7 +10,7 @@ Une note par choix structurant : le contexte, la décision, les alternatives éc
 | [0004](0004-postgres-pour-servir.md) | Postgres pour servir l'app, BigQuery pour l'analyse | Acceptée |
 | [0005](0005-indicateurs-calcules-dans-le-navigateur.md) | Les indicateurs dépendant du profil restent calculés dans le navigateur | Proposée |
 | [0006](0006-dagster.md) | Dagster pour orchestrer dbt et la copie vers Postgres | Proposée |
-| [0007](0007-jetons-strava.md) | Jetons Strava chiffrés et délivrés un par un | Proposée |
+| [0007](0007-jetons-strava.md) | Jetons Strava chiffrés et délivrés un par un | Acceptée |
 | [0008](0008-historique-progressif.md) | Import de l'historique en deux temps : résumé complet, détail récent | Acceptée |
 | [0009](0009-un-seul-depot.md) | Un seul dépôt pour l'application et le pipeline de données | Acceptée |
 

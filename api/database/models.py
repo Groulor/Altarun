@@ -1,3 +1,4 @@
+from .chiffrement import TexteChiffre
 from .extensions import db
 from datetime import datetime
 
@@ -29,9 +30,11 @@ class User(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     is_strava_connected = db.Column(db.Boolean, default=False)
     strava_id = db.Column(db.BigInteger, unique=True)
-    strava_access_token = db.Column(db.String(100))
+    # Jetons Strava chiffrés au repos (Fernet, clés dans STRAVA_TOKEN_KEYS) : l'application
+    # lit et écrit du clair, la base ne contient que du chiffré. Voir database/chiffrement.py.
+    strava_access_token = db.Column(TexteChiffre())
     strava_expires_at = db.Column(db.Integer) # Timestamp d'expiration du token d'accès
-    strava_refresh_token = db.Column(db.String(200))
+    strava_refresh_token = db.Column(TexteChiffre())
     email = db.Column(db.String(120), unique=True, nullable=False)
     
     # Champs pour le reset de mot de passe

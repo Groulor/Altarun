@@ -1,6 +1,6 @@
 # 0007. Jetons Strava chiffrés et délivrés un par un
 
-- **Statut** : Proposée
+- **Statut** : Acceptée, mise en œuvre à l'étape M2 (procédure : [`docs/exploitation/cles-de-chiffrement.md`](../exploitation/cles-de-chiffrement.md))
 - **Date** : 2026-12-02
 
 ## Contexte
@@ -10,8 +10,8 @@ Aujourd'hui, les jetons Strava (accès et rafraîchissement) sont stockés en cl
 
 ## Décision
 - **Chiffrement au repos** avec Fernet (AES-128 + HMAC). La clé est fournie par variable d'environnement, jamais dans le dépôt ni dans les journaux, et sa rotation est possible grâce à `MultiFernet`.
-- **Une route interne `POST /internal/strava/athletes/<athlete_id>/token`** renvoie un jeton d'accès **valide pour un seul athlète**. Elle le rafraîchit si besoin, sous verrou de ligne (`SELECT … FOR UPDATE`).
-- **La route `GET /etl/stravausers` est supprimée** une fois les workers en place.
+- **Une route interne `POST /internal/strava/athletes/<athlete_id>/token`** renvoie un jeton d'accès **valide pour un seul athlète**. Elle le rafraîchit si besoin, sous verrou de ligne (`SELECT … FOR UPDATE`). Elle n'accepte qu'un jeton Bearer dédié (`INTERNAL_API_TOKEN`), distinct de celui du frontend.
+- **La route `GET /etl/stravausers` est marquée obsolète** (en-tête `Deprecation`) et supprimée à l'étape M3, quand les workers remplacent l'ancien script.
 - **Le jeton n'est jamais journalisé**, conformément aux règles de sécurité de `CONTRIBUTING.md`.
 
 ## Alternatives écartées
