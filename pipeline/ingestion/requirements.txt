@@ -1,5 +1,7 @@
 requests
 python-dotenv
+redis
 google-cloud-bigquery
+google-cloud-bigquery-storage
+protobuf
 google-auth
-requests
