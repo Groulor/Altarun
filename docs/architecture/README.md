@@ -359,7 +359,7 @@ Chaque étape est livrable seule et ne casse pas la précédente.
 | Étape | Contenu | Corrige |
 |---|---|---|
 | M1 | Postgres + Alembic, migration des données SQLite ([procédure de bascule](../exploitation/bascule-postgres.md)) | F9 |
-| M2 | Jetons chiffrés, route interne « jeton d'un athlète », suppression de `GET /etl/stravausers` | F3, F4 |
+| M2 | Jetons chiffrés, route interne « jeton d'un athlète » ([clés de chiffrement](../exploitation/cles-de-chiffrement.md)), `GET /etl/stravausers` obsolète puis supprimée en M3 | F3, F4 |
 | M3 | Table brute versionnée, workers + limiteur de quota, import d'historique avec curseur (remplace `pipeline/ingestion/main.py`) | F1, F2, F7 |
 | M4 | Récepteur de webhooks + abonnement Strava, files Pub/Sub, rattrapage | F5 |
 | M5 | dbt : staging dédoublonné, `fct_activities` sous contrat, tests ; Dagster | F6, F8 |
