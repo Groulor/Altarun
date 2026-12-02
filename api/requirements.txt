@@ -7,3 +7,4 @@ python-dotenv
 pyotp
 google-cloud-bigquery
 psycopg[binary]
+alembic
