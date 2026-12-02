@@ -16,5 +16,5 @@ COPY . .
 # 6. Exposition du port 5000
 EXPOSE 5000
 
-# 7. La commande finale : ce que le conteneur fait quand il démarre
-CMD ["gunicorn", "-w", "4", "-b", "0.0.0.0:5000", "main:app"]
+# 7. Au démarrage : migrations de la base (une seule fois), puis Gunicorn
+CMD ["sh", "-c", "python -m database.bootstrap && exec gunicorn -w 4 -b 0.0.0.0:5000 main:app"]

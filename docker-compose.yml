@@ -3,13 +3,46 @@ networks:
     external: true
     name: docker-stack_local-network
 
+volumes:
+  altarun_pgdata: # Données Postgres : survivent aux reconstructions des conteneurs
+
 services:
+  altarun_db:
+    image: postgres:16-alpine
+    container_name: altarun_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: altarun
+      POSTGRES_USER: altarun
+      # Défini dans le fichier .env à la racine (voir .env.example)
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?définir POSTGRES_PASSWORD dans le .env racine}
+    volumes:
+      - altarun_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U altarun -d altarun"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      local-network:
+        ipv4_address: 172.20.10.4
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   altarun_api:
     build: ./api
     container_name: altarun_api
     restart: unless-stopped
     env_file:
       - api/.env
+    environment:
+      DATABASE_URL: postgresql://altarun:${POSTGRES_PASSWORD}@altarun_db:5432/altarun
+    depends_on:
+      altarun_db:
+        condition: service_healthy # les migrations ne partent qu'une fois Postgres prêt
     networks:
       local-network:
         ipv4_address: 172.20.10.1
@@ -18,13 +51,15 @@ services:
       options:
         max-size: "10m" #On fait des fichiers de logs de 10mo
         max-file: "3" #On conserve que 3 fichiers de logs
-    
+
   altarun_app:
     build: ./frontend
     container_name: altarun_app
     restart: unless-stopped
     env_file:
       - frontend/.env
+    depends_on:
+      - altarun_api
     networks:
       local-network:
         ipv4_address: 172.20.10.2

@@ -52,8 +52,8 @@ class User(db.Model):
 class SportProfile(db.Model):
     """Profil sportif saisi par l'utilisateur, stocké en JSON validé (voir services/sport_profile.py).
 
-    Table séparée plutôt que colonnes sur User : elle est créée par ``db.create_all()``
-    sur une base existante, sans migration, et le schéma JSON peut évoluer librement.
+    Table séparée plutôt que colonnes sur User : le contenu JSON peut évoluer librement
+    sans migration de schéma.
     """
     user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), primary_key=True)
     data = db.Column(db.Text, nullable=False)

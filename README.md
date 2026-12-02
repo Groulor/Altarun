@@ -39,6 +39,8 @@ cp .env.example frontend/.env  # ne garder que les variables marquées FRONTEND 
 
 Placer la clé de service Google Cloud (pour BigQuery) dans `api/gcp-key.json`.
 
+Pour Docker, créer aussi un fichier `.env` à la racine avec `POSTGRES_PASSWORD` (voir la section « Docker Compose » de `.env.example`).
+
 ### 2. Lancer avec Docker (recommandé)
 
 Le réseau Docker `docker-stack_local-network` doit exister au préalable :
@@ -48,6 +50,7 @@ docker network create docker-stack_local-network 2>/dev/null || true
 docker-compose up --build
 ```
 
+- Base : Postgres 16 (service `altarun_db`, volume `altarun_pgdata`). Les migrations sont appliquées automatiquement au démarrage de l'API.
 - API : http://localhost:5000 (protégée par Bearer)
 - Frontend : http://localhost:5001
 
@@ -56,9 +59,10 @@ docker-compose up --build
 Dans deux terminaux :
 
 ```bash
-# Terminal 1 : API
+# Terminal 1 : API (SQLite local par défaut, ou Postgres si DATABASE_URL est défini)
 cd api
 pip install -r requirements.txt
+python -m database.bootstrap   # crée ou met à jour le schéma (migrations Alembic)
 python main.py
 
 # Terminal 2 : Frontend

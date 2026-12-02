@@ -2,6 +2,7 @@ from flask import Flask, request, jsonify, send_file, abort
 import io
 import json
 import os
+from database.config import database_url
 from database.extensions import db
 from database.models import User, Club, Team, SportProfile, club_membership  # Importer les modèles pour qu'ils soient enregistrés
 from dotenv import load_dotenv
@@ -32,8 +33,11 @@ basedir = os.path.abspath(os.path.dirname(__file__))
 app = Flask(__name__)
 API_SECRET_KEY = os.environ.get("API_TOKEN")
 
-app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///' + os.path.join(basedir, 'instance', 'Altarun-api.db') # Le fichier sera créé dansu n dossier instance/
+# Postgres si DATABASE_URL est défini, sinon SQLite local (voir database/config.py)
+app.config['SQLALCHEMY_DATABASE_URI'] = database_url()
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False # Pour économiser de la mémoire
+# Vérifie la connexion avant de la réutiliser : évite les erreurs après un redémarrage de Postgres
+app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {'pool_pre_ping': True}
 
 # Configuration de Flask-Mail
 app.config['MAIL_SERVER'] = 'smtp.gmail.com'
@@ -54,12 +58,9 @@ configure_bigquery_credentials(os.path.join(basedir, "gcp-key.json"))
 
 
 
-# Création des tables
-with app.app_context():
-    # S'assure que le dossier instance existe
-    if not os.path.exists(os.path.join(basedir, 'instance')):
-        os.makedirs(os.path.join(basedir, 'instance'))
-    db.create_all()
+# Le schéma de la base est géré par les migrations Alembic (dossier migrations/),
+# appliquées au démarrage du conteneur par database/bootstrap.py.
+# En local : cd api && python -m database.bootstrap
 
 
 @app.before_request # Vérification de la clé API avant chaque requête
