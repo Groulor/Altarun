@@ -3,6 +3,8 @@ import hmac
 import io
 import json
 import os
+from sqlalchemy.exc import IntegrityError
+
 from database.config import database_url
 from database.extensions import db
 from database.models import User, Club, Team, SportProfile, club_membership  # Importer les modèles pour qu'ils soient enregistrés
@@ -90,7 +92,11 @@ def check_api_key():
 @app.route('/users', methods=['GET', 'POST'])
 def get_users():
     if request.method == 'POST':
-        data = request.get_json()
+        data = request.get_json(silent=True) or {}
+        if not all(data.get(k) for k in ('username', 'email', 'password')):
+            return {'error': "username, email et password sont obligatoires"}, 400
+        if User.query.filter((User.username == data['username']) | (User.email == data['email'])).first():
+            return {'error': "Nom d'utilisateur ou e-mail déjà utilisé"}, 409
         photo=data.get('photo')
         if not photo:
             avatar_dir = os.path.join(basedir, 'static', 'avatars')
@@ -109,7 +115,12 @@ def get_users():
             email=data['email']
         )
         db.session.add(new_user)
-        db.session.commit()
+        try:
+            db.session.commit()
+        except IntegrityError:
+            # Deux inscriptions simultanées avec le même nom : la contrainte d'unicité tranche
+            db.session.rollback()
+            return {'error': "Nom d'utilisateur ou e-mail déjà utilisé"}, 409
         return {'message': 'User created successfully'}, 201
     
     users = User.query.all()
