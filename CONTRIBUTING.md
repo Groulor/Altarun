@@ -27,7 +27,8 @@ Altarun-app/
 │   ├── database/
 │   │   ├── extensions.py         # Instance SQLAlchemy (db)
 │   │   └── models.py             # Modèles : User, Club, Team + tables d'association
-│   ├── instance/                 # Base SQLite (généré, ignoré par git)
+│   ├── migrations/               # Migrations Alembic du schéma (versions/0001_schema_initial.py, ...)
+│   ├── instance/                 # Base SQLite de développement (générée, ignorée par git)
 │   ├── static/avatars/           # Avatars par défaut
 │   ├── requirements.txt
 │   └── Dockerfile                # Expose le port 5000, gunicorn
@@ -87,7 +88,7 @@ Quand tu ajoutes ou modifies une route qui touche à BigQuery ou aux tokens Stra
 - `Team` : id, name, color, photo, club_id (FK Club, cascade).
 - `club_membership` : table d'association User ↔ Club (Many-to-Many).
 - `team_membership` : table d'association User ↔ Team (Many-to-Many).
-- `SportProfile` : profil sportif d'un utilisateur (user_id PK/FK cascade, data JSON validé par `api/services/sport_profile.py`, updated_at). Table séparée : créée par `db.create_all()` sans migration.
+- `SportProfile` : profil sportif d'un utilisateur (user_id PK/FK cascade, data JSON validé par `api/services/sport_profile.py`, updated_at). Table séparée : le JSON évolue sans migration de schéma.
 
 ## Stack technique
 
@@ -96,7 +97,7 @@ Quand tu ajoutes ou modifies une route qui touche à BigQuery ou aux tokens Stra
 | Langage | Python 3.10 |
 | Backend | Flask, Flask-SQLAlchemy, Flask-Mail, gunicorn |
 | Frontend | Flask, Jinja2, Flask-Login, Flask-WTF (CSRF), requests |
-| Base de données | SQLite (fichier `api/instance/Altarun-api.db`) |
+| Base de données | Postgres 16 (Docker) ; SQLite en développement local. Schéma versionné par Alembic |
 | Auth | Bearer token API + Flask-Login + 2FA (pyotp) |
 | Intégrations | Strava OAuth, Google BigQuery, Gmail SMTP |
 | Infra | Docker, docker-compose |
@@ -111,9 +112,20 @@ Quand tu ajoutes ou modifies une route qui touche à BigQuery ou aux tokens Stra
 docker-compose up --build
 
 # En local sans Docker (deux terminaux séparés)
-cd api && pip install -r requirements.txt && python main.py            # API sur :5000
+cd api && pip install -r requirements.txt && python -m database.bootstrap && python main.py   # API sur :5000
 cd frontend && pip install -r requirements.txt && python app.py        # Frontend sur :5001
 ```
+
+### Base de données (depuis `api/`)
+
+```bash
+python -m database.bootstrap                          # applique les migrations (fait aussi au démarrage du conteneur)
+alembic revision --autogenerate -m "description"      # nouvelle migration après modification d'un modèle
+alembic downgrade -1                                  # annuler la dernière migration
+python -m database.transfert --source chemin.db       # copier une base SQLite vers DATABASE_URL (bascule)
+```
+
+Pour lancer aussi les tests sur Postgres : `TEST_DATABASE_URL=postgresql://user:mdp@localhost:5432/base pytest` (base dédiée aux tests : elle est vidée).
 
 ### Qualité de code
 
@@ -171,7 +183,7 @@ Le fichier `api/gcp-key.json` (clé de service Google Cloud pour BigQuery) doit 
 1. **L'API** : lire `api/main.py`, `api/database/models.py`, et le module concerné dans `api/services/` si la demande touche BigQuery ou Strava. La plupart des routes sont protégées par le contrôle `@app.before_request`.
 2. **La logique BigQuery ou Strava côté API** : toujours passer par `api/services/`. Ne jamais réintroduire d'appels `bigquery.Client()` ni d'écritures de jetons dans `main.py`.
 3. **Le frontend** : lire le template Jinja concerné dans `frontend/templates/` et la fonction de service correspondante dans `frontend/services/config.py`, qui appelle l'API.
-4. **Les modèles** : SQLAlchemy ne fait pas de migration automatique sur SQLite. Pour modifier un modèle existant, il faut une migration (Alembic, à l'étape M1 de l'architecture cible).
+4. **Les modèles** : toute modification d'un modèle s'accompagne d'une migration Alembic, dans la même PR. Depuis `api/` : `alembic revision --autogenerate -m "description"`, relire le fichier généré dans `migrations/versions/`, puis `alembic upgrade head`. Le test `tests/api/test_migrations.py` échoue si un modèle et les migrations divergent. Ne jamais appeler `db.create_all()` dans le code de l'application.
 5. **Le contrat `fct_activities`** : il est partagé par dbt (`pipeline/transformation`), l'API et le front (`REQUIRED_COLUMNS`, `metrics.js`). Toute modification se fait dans une seule PR qui touche les trois.
 6. **Toujours** : `ruff check . --fix && ruff format .` et `pytest` avant de proposer une PR, et ajouter ou mettre à jour les tests.
 
