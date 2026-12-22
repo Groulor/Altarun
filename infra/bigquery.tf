@@ -7,6 +7,9 @@ locals {
     intermediate = "dbt : sports et zones cardio normalisés"
     marts        = "dbt : tables servies à l'application (fct_activities, agg_athlete_week)"
   }
+
+  # Le sandbox impose 60 jours de vie aux tables et aux partitions.
+  expiration_sandbox_ms = 60 * 24 * 3600 * 1000
 }
 
 resource "google_bigquery_dataset" "couche" {
@@ -15,6 +18,17 @@ resource "google_bigquery_dataset" "couche" {
   dataset_id  = "altarun_${each.key}"
   description = each.value
   location    = var.region
+
+  default_table_expiration_ms     = local.sandbox ? local.expiration_sandbox_ms : null
+  default_partition_expiration_ms = local.sandbox ? local.expiration_sandbox_ms : null
+
+  lifecycle {
+    # Un oubli dans terraform.tfvars ne doit pas laisser un projet facturable sans plafond.
+    precondition {
+      condition     = !local.sandbox || coalesce(data.google_project.altarun.billing_account, "aucun") == "aucun"
+      error_message = "Ce projet est relié à un compte de facturation : renseigner compte_facturation pour créer le plafond de lecture et le budget."
+    }
+  }
 
   depends_on = [google_service_usage_consumer_quota_override.lecture_par_jour]
 }

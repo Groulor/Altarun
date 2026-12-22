@@ -4,12 +4,13 @@ variable "projet" {
 }
 
 variable "compte_facturation" {
-  description = "Identifiant du compte de facturation, au format XXXXXX-XXXXXX-XXXXXX."
+  description = "Identifiant du compte de facturation, au format XXXXXX-XXXXXX-XXXXXX. Vide : mode sandbox de BigQuery, sans carte ni essai gratuit."
   type        = string
+  default     = ""
 
   validation {
-    condition     = can(regex("^[0-9A-F]{6}-[0-9A-F]{6}-[0-9A-F]{6}$", var.compte_facturation))
-    error_message = "Format attendu : XXXXXX-XXXXXX-XXXXXX (Facturation, « Gestion du compte »)."
+    condition     = var.compte_facturation == "" || can(regex("^[0-9A-F]{6}-[0-9A-F]{6}-[0-9A-F]{6}$", var.compte_facturation))
+    error_message = "Vide (sandbox) ou au format XXXXXX-XXXXXX-XXXXXX (Facturation, « Gestion du compte »)."
   }
 }
 
