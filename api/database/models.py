@@ -33,7 +33,7 @@ class User(db.Model):
     # Jetons Strava chiffrés au repos (Fernet, clés dans STRAVA_TOKEN_KEYS) : l'application
     # lit et écrit du clair, la base ne contient que du chiffré. Voir database/chiffrement.py.
     strava_access_token = db.Column(TexteChiffre())
-    strava_expires_at = db.Column(db.Integer) # Timestamp d'expiration du token d'accès
+    strava_expires_at = db.Column(db.BigInteger)  # epoch d'expiration du jeton (64 bits : au-delà de 2038)
     strava_refresh_token = db.Column(TexteChiffre())
     email = db.Column(db.String(120), unique=True, nullable=False)
     
@@ -50,6 +50,8 @@ class User(db.Model):
 
     # Profil sportif (objectifs, FC, course visée) : une ligne par utilisateur
     sport_profile = db.relationship('SportProfile', uselist=False, backref='user', cascade='all, delete-orphan')
+    # Suivi de l'import d'historique Strava (une ligne par athlète connecté)
+    strava_sync = db.relationship('StravaSync', uselist=False, backref='user', cascade='all, delete-orphan')
 
 
 class SportProfile(db.Model):
@@ -95,3 +97,42 @@ class Team(db.Model):
     # Contrainte d'unicité : un club ne peut pas avoir deux équipes avec le même nom
     __table_args__ = (db.UniqueConstraint('name', 'club_id', name='unique_team_name_per_club'),)
 
+
+class StravaSync(db.Model):
+    """Import d'historique Strava d'un athlète : la ligne est à la fois l'état et la tâche (ADR 0010).
+
+    Un worker *réserve* la ligne pour une durée limitée (``reserve_par``, ``reserve_jusqu_a``),
+    avance page par page en enregistrant sa position, puis la libère. Si le worker s'arrête,
+    la réservation expire et un autre reprend exactement au même curseur.
+
+    Phases (``statut``) :
+      - ``resumes`` : résumés de tout l'historique, de la plus ancienne activité à la plus récente ;
+      - ``enrichissement`` : zones cardio des 26 dernières semaines, de la plus récente à la plus ancienne ;
+      - ``termine`` : rien à faire (les nouvelles séances arrivent par webhook, étape M4) ;
+      - ``reconnexion`` : Strava refuse les jetons, l'utilisateur doit reconnecter son compte.
+    """
+
+    __tablename__ = 'strava_sync'
+    STATUTS = ('resumes', 'enrichissement', 'termine', 'reconnexion')
+
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), primary_key=True)
+    statut = db.Column(db.String(20), nullable=False, default='resumes')
+    # Date de début (epoch) de la dernière activité importée : la page suivante commence après
+    curseur_resumes = db.Column(db.BigInteger, nullable=False, default=0)
+    # Date de début (epoch) de la dernière activité enrichie : on remonte le temps à partir d'ici
+    curseur_enrichissement = db.Column(db.BigInteger)
+    activites_importees = db.Column(db.Integer, nullable=False, default=0)
+    activites_enrichies = db.Column(db.Integer, nullable=False, default=0)
+    reserve_par = db.Column(db.String(64))
+    reserve_jusqu_a = db.Column(db.DateTime)
+    derniere_erreur = db.Column(db.String(300))
+    cree_le = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    maj_le = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    __table_args__ = (
+        db.CheckConstraint(
+            "statut IN ('resumes', 'enrichissement', 'termine', 'reconnexion')", name='statut_valide'
+        ),
+        # La réservation cherche une ligne à traiter par statut et fin de réservation
+        db.Index('ix_strava_sync_a_traiter', 'statut', 'reserve_jusqu_a'),
+    )

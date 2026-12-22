@@ -1,0 +1,10 @@
+{
+  "scenario": "3 workers, 8 athlètes, un worker tué par SIGKILL à t+1,5 s, réservation de 30 s",
+  "seances_attendues": 4036,
+  "seances_manquantes": 0,
+  "doublons_exacts": 0,
+  "zones_exactes": true,
+  "appels_strava": 495,
+  "duree_s": 37.4,
+  "date": "2026-12-02"
+}

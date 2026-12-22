@@ -47,7 +47,9 @@ def test_legacy_database_is_stamped_without_losing_data(tmp_path, api_app) -> No
 
     db = tmp_path / "ancienne.db"
     engine = create_engine(f"sqlite:///{db}")
-    sqla.metadata.create_all(engine)
+    # Uniquement les tables qui existaient avant Alembic (révision 0001)
+    anciennes = ["user", "club", "team", "club_membership", "team_membership", "sport_profile"]
+    sqla.metadata.create_all(engine, tables=[sqla.metadata.tables[t] for t in anciennes])
     with engine.begin() as c:
         c.exec_driver_sql(
             "insert into user (username, email, password_hash) values ('louis', 'l@t.fr', 'x')"

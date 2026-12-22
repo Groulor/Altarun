@@ -1,0 +1,11 @@
+[
+  {"name": "athlete_id", "type": "INT64", "mode": "REQUIRED", "description": "Identifiant Strava de l'athlète"},
+  {"name": "activity_id", "type": "INT64", "mode": "REQUIRED", "description": "Identifiant Strava de l'activité"},
+  {"name": "version_kind", "type": "STRING", "mode": "REQUIRED", "description": "summary | detail | zones | update | delete"},
+  {"name": "source", "type": "STRING", "mode": "REQUIRED", "description": "historique | enrichissement | detail_soir | webhook | rattrapage"},
+  {"name": "event_time", "type": "TIMESTAMP", "mode": "REQUIRED", "description": "Moment de l'événement Strava, ou de la récupération pour l'historique"},
+  {"name": "fetched_at", "type": "TIMESTAMP", "mode": "REQUIRED", "description": "Moment de l'écriture par le worker (partitionnement)"},
+  {"name": "payload", "type": "JSON", "mode": "NULLABLE", "description": "Réponse Strava telle quelle (vide pour une suppression)"},
+  {"name": "empreinte", "type": "STRING", "mode": "REQUIRED", "description": "SHA-256 du contenu : deux lignes identiques ont la même empreinte"},
+  {"name": "ingestion_id", "type": "STRING", "mode": "REQUIRED", "description": "Identifiant du lot d'écriture (traçabilité)"}
+]

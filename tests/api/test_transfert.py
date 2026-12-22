@@ -61,7 +61,8 @@ def source(tmp_path, modules):
 def test_transfer_copies_everything(modules, source, target) -> None:
     db, transfer, _ = modules
     counts = transfer(str(source), target)
-    assert counts == {"user": 2, "club": 1, "sport_profile": 1, "club_membership": 2, "team": 1, "team_membership": 1}
+    assert counts == {"user": 2, "club": 1, "sport_profile": 1, "strava_sync": 0, "club_membership": 2, "team": 1,
+                      "team_membership": 1}
     users = db.metadata.tables["user"]
     engine = create_engine(target)
     with engine.begin() as c:

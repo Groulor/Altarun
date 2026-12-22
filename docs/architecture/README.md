@@ -117,7 +117,6 @@ sequenceDiagram
     actor U as Utilisateur
     participant F as Front
     participant A as API
-    participant PS as Pub/Sub
     participant W as Worker
     participant S as Strava
     participant BQ as BigQuery
@@ -126,18 +125,24 @@ sequenceDiagram
     F->>S: OAuth (scope activity:read_all)
     S-->>F: code
     F->>A: échange du code, jetons chiffrés en base
-    A->>PS: backfill_requested(athlete_id)
+    A->>A: ligne strava_sync créée (phase résumés, curseur 0)
     A-->>U: « Import en cours »
+    W->>A: réserver un import (SKIP LOCKED, durée limitée)
+    W->>A: jeton valide pour athlete_id
     loop page par page, de la plus ancienne à la plus récente
-        W->>A: jeton valide pour athlete_id
         W->>S: GET /athlete/activities?after=curseur&per_page=200
         W->>BQ: lignes brutes (version résumé)
-        W->>A: curseur sauvegardé (sync_state)
+        W->>A: curseur enregistré, réservation prolongée
     end
-    W->>PS: enrich_requested pour les activités des 26 dernières semaines
+    loop zones cardio, des 26 dernières semaines vers le passé
+        W->>S: GET /activities/{id}/zones (activités avec cardio seulement)
+        W->>BQ: lignes brutes (version zones)
+        W->>A: curseur d'enrichissement enregistré
+    end
+    W->>A: import terminé, réservation libérée
 ```
 
-- **Plus d'historique perdu (corrige F1).** Le curseur est sauvegardé après chaque page. Une interruption (panne, quota épuisé) reprend exactement là où elle s'était arrêtée.
+- **Plus d'historique perdu (corrige F1).** La ligne `strava_sync` de l'athlète est à la fois son état et la tâche ([ADR 0010](../adr/0010-import-historique-pilote-par-la-base.md)). Les données brutes sont écrites avant que le curseur avance. Une interruption (panne, quota épuisé, worker tué) reprend exactement là où elle s'était arrêtée. Mesuré : 4 036 activités sur 4 036 après un `kill -9` en plein import.
 - **Import progressif** ([ADR 0008](../adr/0008-historique-progressif.md)). Tout l'historique arrive en version résumé (3 appels pour 600 séances). Les zones cardio ne sont demandées que pour les 26 dernières semaines (1 appel par séance), en priorité basse. Le détail des séances plus anciennes (calories, records d'entraînement) est récupéré le soir sur le quota inutilisé. Le tableau de bord est utilisable dès la fin de la première phase.
 
 ### 4.2 Nouvelle séance
@@ -229,11 +234,13 @@ Ce que ces chiffres disent :
 Conséquences sur la conception ([ADR 0002](../adr/0002-limiteur-de-quota-partage.md)) :
 
 - **Un seul compteur pour toute l'application.** Il est partagé par tous les workers dans Redis et recalé sur les en-têtes de chaque réponse Strava. Ajouter des workers n'augmente pas le débit vers Strava, cela augmente seulement la vitesse de traitement du reste.
-- **Quatre files par priorité** :
-  1. `strava-events` : séances du jour ;
-  2. `strava-enrich` : zones cardio ;
-  3. `strava-backfill` : historiques ;
-  4. `strava-backfill-detail` : détail des anciennes séances, uniquement sur le quota inutilisé du soir ([ADR 0008](../adr/0008-historique-progressif.md)).
+- **Quatre priorités** :
+  1. séances du jour (file `strava-events`, étape M4) ;
+  2. zones cardio ;
+  3. historiques ;
+  4. détail des anciennes séances, uniquement sur le quota inutilisé du soir ([ADR 0008](../adr/0008-historique-progressif.md)).
+
+  Les priorités 2 et 3 sont pilotées par la table `strava_sync` ([ADR 0010](../adr/0010-import-historique-pilote-par-la-base.md)) ; seules les séances du jour passent par une file.
 
   Quand le quota est bas, seule la file prioritaire est servie. Les historiques attendent, mais les séances du jour passent toujours.
 - **Le système se dégrade sans rien perdre.** Une saturation allonge les délais mais ne perd rien : Pub/Sub conserve les messages, et l'interface affiche « import en cours, x % ».
@@ -360,7 +367,7 @@ Chaque étape est livrable seule et ne casse pas la précédente.
 |---|---|---|
 | M1 | Postgres + Alembic, migration des données SQLite ([procédure de bascule](../exploitation/bascule-postgres.md)) | F9 |
 | M2 | Jetons chiffrés, route interne « jeton d'un athlète » ([clés de chiffrement](../exploitation/cles-de-chiffrement.md)), `GET /etl/stravausers` obsolète puis supprimée en M3 | F3, F4 |
-| M3 | Table brute versionnée, workers + limiteur de quota, import d'historique avec curseur (remplace `pipeline/ingestion/main.py`) | F1, F2, F7 |
+| M3 | Table brute versionnée, workers + limiteur de quota, import d'historique avec curseur piloté par `strava_sync` ([ADR 0010](../adr/0010-import-historique-pilote-par-la-base.md)), retrait de l'ancien script et de `/etl/stravausers` | F1, F2, F7 |
 | M4 | Récepteur de webhooks + abonnement Strava, files Pub/Sub, rattrapage | F5 |
 | M5 | dbt : staging dédoublonné, `fct_activities` sous contrat, tests ; Dagster | F6, F8 |
 | M6 | Copie vers Postgres, route `/athletes/<id>/activities`, cache Redis, `DASHBOARD_SOURCE=bigquery` en recette | |

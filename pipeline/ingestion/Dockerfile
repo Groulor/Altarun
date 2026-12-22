@@ -1,17 +1,18 @@
-# 1. L'ingrédient de base (L'OS avec Python déjà installé)
-FROM python:3.10-slim
+# Worker d'ingestion Strava (étape M3). Plusieurs exemplaires peuvent tourner en parallèle :
+#   docker compose up -d --scale altarun_ingestion=3
+FROM python:3.12-slim
 
-# 2. On crée un dossier de travail dans le conteneur (comme un "cd /app")
 WORKDIR /app
-
-# 3. On copie le fichier des dépendances de votre PC vers le conteneur
 COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
 
-# 4. On installe les librairies nécessaires DANS le conteneur
-RUN pip install -r requirements.txt
+COPY altarun_ingestion ./altarun_ingestion
+COPY schemas ./schemas
 
-# 5. On copie tout le reste de votre code (le script python) dans le conteneur
-COPY . .
+# Pas de droits root dans le conteneur
+RUN useradd --create-home altarun && mkdir -p /app/donnees && chown altarun /app/donnees
+USER altarun
 
-# 6. La commande finale : ce que le conteneur fait quand il démarre
-CMD ["python", "main.py"]
+# SIGTERM (docker stop) : la page en cours se termine, la tâche est libérée
+STOPSIGNAL SIGTERM
+CMD ["python", "-m", "altarun_ingestion.worker"]
