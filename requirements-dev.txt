@@ -4,3 +4,4 @@
 -r pipeline/ingestion/requirements.txt
 pytest
 fakeredis[lua]
+ruff==0.16.9
