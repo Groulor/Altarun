@@ -53,6 +53,7 @@ Altarun-app/
 │   ├── ingestion/                # Collecte Strava → BigQuery (Python)
 │   ├── transformation/           # Modèles dbt (BigQuery)
 │   └── docker-compose.yml        # Conteneurs du pipeline
+├── infra/                        # Google Cloud en Terraform : BigQuery, comptes de service, protections contre les coûts
 ├── docs/
 │   ├── architecture/             # Architecture cible (schémas Mermaid)
 │   └── adr/                      # Notes de décision d'architecture
@@ -171,7 +172,7 @@ Docs : procédure de bascule SQLite vers Postgres
 UI : accueil une page format tablette, analyses détaillées en panneaux latéraux
 ```
 
-Les zones sont toujours les mêmes : `API`, `Front`, `UI`, `Ingestion`, `Tests`, `Docs`, `Docker`, `CI`. Le message dit l'effet et la raison, jamais seulement « fix » ou « update ». Messages en français, sans tiret long.
+Les zones sont toujours les mêmes : `API`, `Front`, `UI`, `Ingestion`, `Tests`, `Docs`, `Docker`, `CI`, `Infra`. Le message dit l'effet et la raison, jamais seulement « fix » ou « update ». Messages en français, sans tiret long.
 
 #### Avant chaque commit
 1. `git diff` relu en entier.
@@ -259,6 +260,7 @@ Le fichier `api/gcp-key.json` (clé de service Google Cloud pour BigQuery) doit 
 ## Choses à NE PAS faire
 
 - Ne jamais committer `api/gcp-key.json`, `api/.env`, `frontend/.env`, `pipeline/ingestion/.env`, `pipeline/ingestion/credentials.json`, `api/instance/*.db` (déjà dans `.gitignore`).
+- Ne jamais committer d'état Terraform (`*.tfstate`), de `terraform.tfvars` ni de clé de compte de service (déjà dans `infra/.gitignore`).
 - Ne jamais hardcoder l'`API_TOKEN`, les credentials Strava ou le mot de passe Gmail.
 - Ne pas désactiver le check Bearer du `before_request` même temporairement : c'est la seule barrière entre l'API et l'extérieur.
 - Ne pas casser la rétro-compatibilité des routes existantes (le frontend tape dessus en HTTP).
