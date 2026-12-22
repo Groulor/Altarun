@@ -64,37 +64,50 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: pytest
 
-  images:
-    name: Image Docker (${{ matrix.dossier }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        dossier: [api, frontend, pipeline/ingestion]
+  installation:
+    name: Installation complète (ARM)
+    runs-on: ubuntu-24.04-arm # même architecture que le Raspberry Pi du serveur
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: deploiement
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Le dossier a-t-il changé ?
-        id: diff
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      - name: Installer comme sur le serveur
         run: |
-          if git cat-file -e "$BASE^{commit}" 2>/dev/null \
-            && git diff --quiet "$BASE" HEAD -- "${{ matrix.dossier }}" .github/workflows/ci.yml; then
-            echo "construire=non" >> "$GITHUB_OUTPUT"
-            echo "Aucun changement dans ${{ matrix.dossier }} : image non construite."
-          else
-            echo "construire=oui" >> "$GITHUB_OUTPUT"
-          fi
-      - if: steps.diff.outputs.construire == 'oui'
-        run: docker build "${{ matrix.dossier }}"
+          docker network create services_net
+          ./installer.sh
+          sed -i 's/^STRAVA_CLIENT_ID=$/STRAVA_CLIENT_ID=1/; s/^STRAVA_CLIENT_SECRET=$/STRAVA_CLIENT_SECRET=test/' .env
+          ./installer.sh
+      - name: Le site répond au proxy, l'API reste fermée
+        run: |
+          curl="docker run --rm --network services_net curlimages/curl:8.11.1 -sS -m 10"
+          $curl -f -o /dev/null http://altarun:5001/login
+          if $curl http://altarun_api:5000/users; then echo "API joignable depuis le proxy"; exit 1; fi
+      - name: Créer un compte, sauvegarder, tout effacer, restaurer
+        run: |
+          compter() { docker compose exec -T altarun_db psql -tA -U altarun altarun -c 'SELECT count(*) FROM "user"'; }
+          docker compose exec -T altarun_app python -c "
+          import services.config as c
+          assert c.create_user('ci', 'ci@exemple.fr', 'mot-de-passe-ci')
+          assert c.check_password('ci', 'mot-de-passe-ci')"
+          test "$(compter)" = 1
+          ./sauvegarder.sh
+          docker compose stop altarun_app altarun_ingestion altarun_api
+          docker compose exec -T altarun_db dropdb -U altarun --force altarun
+          docker compose exec -T altarun_db createdb -U altarun altarun
+          gunzip -c sauvegardes/*.sql.gz | docker compose exec -T altarun_db psql -q -v ON_ERROR_STOP=1 -U altarun altarun
+          test "$(compter)" = 1
+          docker compose up -d --wait
+      - name: Mémoire utilisée
+        run: docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}'
+      - if: failure()
+        run: docker compose ps -a; docker compose logs --tail 60
 
   ci:
     name: CI
     if: always()
-    needs: [lint, tests, images]
+    needs: [lint, tests, installation]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

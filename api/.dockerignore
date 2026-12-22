@@ -1,0 +1,4 @@
+# Jamais dans une image : les secrets arrivent par les variables d'environnement
+.env
+instance/
+**/__pycache__/

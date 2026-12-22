@@ -193,3 +193,6 @@ api/gcp-key.json
 # Sauvegardes Redis locales et données brutes de développement
 *.rdb
 pipeline/ingestion/donnees/
+
+# Déploiement : sauvegardes de la base
+deploiement/sauvegardes/

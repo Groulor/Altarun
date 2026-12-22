@@ -1,0 +1,129 @@
+# Altarun en production, derrière Nginx Proxy Manager et un tunnel Cloudflare.
+# Installation et exploitation : docs/exploitation/serveur.md
+#
+# Seul le site rejoint le réseau du proxy. L'API, Postgres et Redis restent sur un réseau
+# à part, et aucun port n'est ouvert sur la machine.
+name: altarun
+
+x-commun: &commun
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+networks:
+  altarun_net:
+  proxy:
+    external: true
+    name: ${RESEAU_PROXY:-services_net}
+
+volumes:
+  pgdata:
+  brut: # données Strava brutes, tant que BigQuery n'est pas branché : ne pas supprimer
+
+services:
+  altarun_db:
+    <<: *commun
+    image: postgres:16-alpine
+    container_name: altarun_db
+    environment:
+      POSTGRES_DB: altarun
+      POSTGRES_USER: altarun
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?manquant dans .env}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U altarun -d altarun"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [altarun_net]
+    mem_limit: 384m
+
+  altarun_redis:
+    <<: *commun
+    image: redis:7-alpine
+    container_name: altarun_redis
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [altarun_net]
+    mem_limit: 64m
+
+  altarun_api:
+    <<: *commun
+    build: ../api
+    container_name: altarun_api
+    # 2 processus de 4 fils : moins de mémoire que les 4 processus de l'image, pour un Raspberry Pi
+    command: ["sh", "-c", "python -m database.bootstrap && exec gunicorn -w 2 --threads 4 -b 0.0.0.0:5000 main:app"]
+    environment:
+      DATABASE_URL: postgresql://altarun:${POSTGRES_PASSWORD}@altarun_db:5432/altarun
+      API_TOKEN: ${API_TOKEN:?manquant dans .env}
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?manquant dans .env}
+      STRAVA_TOKEN_KEYS: ${STRAVA_TOKEN_KEYS:?manquant dans .env}
+      STRAVA_CLIENT_ID: ${STRAVA_CLIENT_ID:?manquant dans .env}
+      STRAVA_CLIENT_SECRET: ${STRAVA_CLIENT_SECRET:?manquant dans .env}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      APP_URL: ${APP_PUBLIC_URL:?manquant dans .env}
+    depends_on:
+      altarun_db: { condition: service_healthy }
+    healthcheck: # le port répond ; toutes les routes demandent un jeton
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 5000), 3).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks: [altarun_net]
+    mem_limit: 640m
+
+  altarun_app:
+    <<: *commun
+    build: ../frontend
+    container_name: altarun_app
+    command: ["gunicorn", "-w", "2", "--threads", "4", "-b", "0.0.0.0:5001", "app:app"]
+    environment:
+      API_URL: http://altarun_api:5000
+      API_TOKEN: ${API_TOKEN}
+      # Même clé pour tous les processus : sinon chacun génère la sienne et les sessions sautent
+      SECRET_KEY_FRONT: ${SECRET_KEY_FRONT:?manquant dans .env}
+      APP_URL: ${APP_PUBLIC_URL}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL}
+      STRAVA_CLIENT_ID: ${STRAVA_CLIENT_ID}
+      STRAVA_CLIENT_SECRET: ${STRAVA_CLIENT_SECRET}
+      # bigquery : données réelles (accueil avec suivi de l'import tant que M6 n'est pas là)
+      # mock : jeu de démo, identique pour tout le monde
+      DASHBOARD_SOURCE: ${DASHBOARD_SOURCE:-bigquery}
+    depends_on:
+      altarun_api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5001/login', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 20s
+    networks:
+      altarun_net:
+      proxy:
+        aliases: [altarun] # nom à donner à Nginx Proxy Manager, port 5001
+    mem_limit: 384m
+
+  altarun_ingestion:
+    <<: *commun
+    build: ../pipeline/ingestion
+    environment:
+      API_URL: http://altarun_api:5000
+      REDIS_URL: redis://altarun_redis:6379/0
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN}
+      STRAVA_QUOTA_LECTURE_15MIN: ${STRAVA_QUOTA_LECTURE_15MIN:-300}
+      STRAVA_QUOTA_LECTURE_JOUR: ${STRAVA_QUOTA_LECTURE_JOUR:-3000}
+      ECRIVAIN_BRUT: local
+    volumes: [brut:/app/donnees]
+    depends_on:
+      altarun_api: { condition: service_healthy }
+      altarun_redis: { condition: service_healthy }
+    stop_grace_period: 60s
+    networks: [altarun_net]
+    mem_limit: 256m

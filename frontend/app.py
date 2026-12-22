@@ -64,6 +64,12 @@ URL_LOGIN_STRAVA = f"https://www.strava.com/oauth/authorize?client_id={CLIENT_ID
 
 API_KEY = os.environ.get("API_TOKEN")
 
+# Cookie de session : jamais envoyé en clair quand le site est servi en HTTPS
+app.config.update(
+    SESSION_COOKIE_SECURE=(URL_PUBLIC or "").startswith("https://"),
+    SESSION_COOKIE_SAMESITE="Lax",
+)
+
 #Gestion de la clef secrete pour les sessions t
 if not isThereASecretKey(): #Si pas de clef secrete (utilisée pour les sessions)
     # Générer une clé secrète aléatoire et la stocker dans le .env
