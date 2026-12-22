@@ -26,6 +26,13 @@ class AccesRefuse(StravaErreur):
     """401 / 403 : jeton refusé ou accès retiré par l'athlète."""
 
 
+class ApplicationInactive(StravaErreur):
+    """403 « Application / Status / Inactive » : Strava a suspendu Altarun tout entier.
+
+    Aucun athlète n'y peut rien (abonnement ou niveau d'accès du propriétaire de l'application).
+    """
+
+
 class ActiviteIntrouvable(StravaErreur):
     """404 : activité supprimée ou devenue privée entre-temps."""
 
@@ -47,6 +54,14 @@ class Usage:
         return cls(a, b)
 
 
+def _raisons(r) -> list[tuple[str, str, str]]:
+    """Erreurs détaillées d'une réponse Strava, en triplets (ressource, champ, code)."""
+    try:
+        return [(str(e.get("resource")), str(e.get("field")), str(e.get("code"))) for e in r.json()["errors"]]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return []
+
+
 class ClientStrava:
     def __init__(self, session: requests.Session | None = None, base_url: str = BASE_URL):
         self.session = session or requests.Session()
@@ -63,7 +78,11 @@ class ClientStrava:
         if r.status_code == 429:
             raise QuotaStravaDepasse("Quota Strava épuisé")
         if r.status_code in (401, 403):
-            raise AccesRefuse(f"Strava refuse l'accès ({r.status_code})")
+            raisons = _raisons(r)
+            if ("Application", "Status", "Inactive") in raisons:
+                raise ApplicationInactive("Application désactivée par Strava")
+            detail = ", ".join(" ".join(x) for x in raisons) or "sans précision"
+            raise AccesRefuse(f"Strava refuse l'accès ({r.status_code} : {detail})")
         if r.status_code == 404:
             raise ActiviteIntrouvable(chemin)
         if r.status_code != 200:

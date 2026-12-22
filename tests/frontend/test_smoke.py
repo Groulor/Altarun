@@ -107,3 +107,15 @@ def test_import_progress_when_the_api_fails(connecte, monkeypatch) -> None:
 
     monkeypatch.setattr(config.requests, "get", lambda url, **_: ReponseApi({}, 500))
     assert connecte.get("/strava/import").status_code == 503
+
+
+@pytest.mark.parametrize(("params", "message"), [
+    ("error=access_denied", "annul"),
+    ("code=abc&scope=read", "cases"),
+])
+def test_strava_connection_refused_without_calling_strava(connecte, monkeypatch, params, message) -> None:
+    app_mod = sys.modules["app"]
+    monkeypatch.setattr(app_mod.requests, "post", lambda *a, **k: pytest.fail("Strava ne doit pas être appelé"))
+    r = connecte.get(f"/exchange_token?{params}")
+    assert r.status_code == 302
+    assert message in r.headers["Location"]

@@ -19,6 +19,7 @@ from sqlalchemy import or_, select
 
 PHASES_ACTIVES = ("resumes", "enrichissement")
 DUREE_MIN_S, DUREE_MAX_S = 30, 900
+APPLICATION_INACTIVE = "application_inactive"  # erreur posée par les workers
 
 
 class SyncErreur(Exception):
@@ -72,7 +73,13 @@ def etat_public(user: User) -> dict | None:
     s = user.strava_sync
     if s is None:
         return None
-    return {"statut": s.statut, "activites_importees": s.activites_importees, "activites_enrichies": s.activites_enrichies}
+    return {
+        "statut": s.statut,
+        "activites_importees": s.activites_importees,
+        "activites_enrichies": s.activites_enrichies,
+        # Strava a suspendu l'application : l'utilisateur n'a rien à faire
+        "suspendu": s.statut in PHASES_ACTIVES and s.derniere_erreur == APPLICATION_INACTIVE,
+    }
 
 
 # --- côté workers -----------------------------------------------------------------------

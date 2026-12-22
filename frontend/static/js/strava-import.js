@@ -8,13 +8,14 @@
 
     const seances = (n) => `${Number(n).toLocaleString("fr-FR")} séance${n > 1 ? "s" : ""}`;
 
-    /** État reçu -> ce qu'on affiche. `etat` : cours | fini | reconnexion | erreur. */
+    /** État reçu -> ce qu'on affiche. `etat` : cours | suspendu | fini | reconnexion | erreur. */
     function decrire(reponse) {
         if (!reponse) return { etat: "erreur", texte: "Progression momentanément indisponible. Nouvel essai dans quelques secondes." };
         const s = reponse.import;
         // Compte lié avant l'arrivée de l'import automatique : seule une connexion crée la tâche
         if (!s) return { etat: "reconnexion", texte: "L'import de ton historique n'a pas encore été lancé. Reconnecte Strava pour le démarrer." };
         const n = s.activites_importees || 0, z = s.activites_enrichies || 0;
+        if (s.suspendu) return { etat: "suspendu", texte: `Strava a suspendu l'accès d'Altarun. Tu n'as rien à faire : l'import ${n ? "reprendra" : "démarrera"} tout seul dès que ce sera réglé.` };
         switch (s.statut) {
         case "reconnexion":
             return { etat: "reconnexion", texte: `Strava demande une nouvelle autorisation.${n ? ` ${seances(n)} déjà récupérée${n > 1 ? "s" : ""}, l'import reprendra là où il s'est arrêté.` : ""}` };

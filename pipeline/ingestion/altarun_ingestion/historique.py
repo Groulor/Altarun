@@ -26,6 +26,8 @@ from . import strava as strava_mod
 from .brut import ligne, nouvel_ingestion_id
 
 log = logging.getLogger("altarun.ingestion.historique")
+APPLICATION_INACTIVE = "application_inactive"  # code lu par l'API (services/strava_sync.py)
+ATTENTE_APPLICATION_INACTIVE_S = 900.0
 
 PAGE_RESUMES = 200
 PAGE_ENRICHISSEMENT = 50
@@ -91,7 +93,7 @@ class ImportHistorique:
             raise TacheInterrompue(0.0)  # on rend la main pour que les autres athlètes avancent
 
     def _avancer(self, athlete: int, **donnees) -> dict:
-        return self.api.avancer(athlete, self.worker_id, prolonger_s=self.duree_reservation_s, **donnees)
+        return self.api.avancer(athlete, self.worker_id, prolonger_s=self.duree_reservation_s, erreur=None, **donnees)
 
     # --- point d'entrée -------------------------------------------------------------------
 
@@ -113,8 +115,13 @@ class ImportHistorique:
         except api_mod.ReservationPerdue:
             log.warning("athlete=%s réservation perdue : tâche abandonnée", athlete)
         except (api_mod.ReconnexionNecessaire, strava_mod.AccesRefuse) as e:
-            log.warning("athlete=%s accès Strava refusé : reconnexion nécessaire", athlete)
-            self._liberer(athlete, statut="reconnexion", erreur=f"Accès refusé : {type(e).__name__}")
+            log.warning("athlete=%s accès Strava refusé : reconnexion nécessaire (%s)", athlete, e)
+            self._liberer(athlete, statut="reconnexion", erreur=str(e)[:300])
+        except strava_mod.ApplicationInactive:
+            # Toute l'application est suspendue : l'import reste en place et reprendra tout seul
+            log.error("Strava a désactivé l'application : voir https://www.strava.com/settings/api")
+            res.attente_s = ATTENTE_APPLICATION_INACTIVE_S
+            self._liberer(athlete, erreur=APPLICATION_INACTIVE)
         except strava_mod.QuotaStravaDepasse:
             self.limiteur.epuiser_fenetre()
             res.attente_s = 60.0

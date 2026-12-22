@@ -51,7 +51,7 @@ def test_another_strava_account_restarts_from_zero(api_client, auth_headers, int
     api_client.put("/internal/strava/sync/111", headers=internal_headers, json={"worker": "w1", "ajout_importees": 50})
     _connecter(api_client, auth_headers, "louis", 222)
     assert _import(api_client, auth_headers, "louis") == {"statut": "resumes", "activites_importees": 0,
-                                                          "activites_enrichies": 0}
+                                                          "activites_enrichies": 0, "suspendu": False}
 
 
 # --- réservation ----------------------------------------------------------------------
