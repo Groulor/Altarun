@@ -1,0 +1,3 @@
+# Copier en terraform.tfvars (ignoré par git) et remplir.
+projet             = "id-du-projet"
+compte_facturation = "XXXXXX-XXXXXX-XXXXXX"

@@ -1,0 +1,10 @@
+# État Terraform (peut contenir des secrets), plans et valeurs propres à chaque poste
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash*.log
+*.tfvars
+
+# Clés de comptes de service : jamais dans le dépôt
+*.json
