@@ -32,7 +32,7 @@
              data-coach-url="{{ url_for('coach') }}" data-clubs-url="{{ url_for('clubs') }}"
              data-index-url="{{ url_for('index') }}" data-source="{{ url_for('dashboard_data') }}"
              data-profile-url="{{ url_for('save_sport_profile') }}" data-strava-url="{{ strava_login_url or '' }}"
-             data-strava="{{ 'on' if is_strava_connected else 'off' }}" data-demo="{{ 'on' if demo_mode else 'off' }}">
+             data-strava="{{ 'on' if is_strava_connected else 'off' }}" data-import-url="{{ url_for('strava_import') }}" data-demo="{{ 'on' if demo_mode else 'off' }}">
 
             <!-- Barre du haut -->
             <header class="topbar">
@@ -103,6 +103,7 @@
     <script src="{{ url_for('static', filename='js/weather.js') }}"></script>
     <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
     <script src="{{ url_for('static', filename='js/shell.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/strava-import.js') }}"></script>
     {% block scripts %}{% endblock %}
 </body>
 </html>

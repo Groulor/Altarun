@@ -29,6 +29,7 @@ from services.config import (
     get_club_id_by_code,
     get_git_version,
     get_profile_info,
+    get_strava_import,
     get_users_list,
     getSecretKey,
     is_2fa_enabled,
@@ -242,6 +243,17 @@ def dashboard_data():
         return {'error': str(e)}, 503
     response = jsonify(payload)
     response.headers['Cache-Control'] = 'private, max-age=300'
+    return response
+
+@app.route('/strava/import')
+@login_required
+def strava_import():
+    """Progression de l'import Strava de l'utilisateur connecté, interrogée par la page."""
+    etat = get_strava_import(current_user.id)
+    if etat is None:
+        return {'error': "Progression de l'import indisponible"}, 503
+    response = jsonify(etat)
+    response.headers['Cache-Control'] = 'no-store'
     return response
 
 @app.route('/clubs', methods=['GET', 'POST'])

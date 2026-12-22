@@ -78,6 +78,8 @@
 .field-row.three { grid-template-columns: repeat(3, 1fr); }
 .status-line { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 13px; color: var(--ink-2); }
 .status-line .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); flex: none; }
+.import-line { margin: 8px 0 0; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+.import-line a { color: var(--accent); }
 .status-line.ok .dot { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .strava-mark { width: 34px; height: 34px; border-radius: 11px; background: #fc4c02; display: grid; place-items: center; }
 .strava-mark svg { width: 18px; height: 18px; fill: #fff; }
@@ -111,7 +113,7 @@
     .profile-row { flex-direction: column; }
 }
 .set-stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.set-stack .panel { flex: 1; }
+.set-stack .panel { flex: 1 0 auto; }
 .status-line .strava-sync { color: inherit; margin: 0; padding: 0; background: none; font-size: inherit; }
 .status-line .strava-sync::before, .status-line .strava-sync::after { display: none; }
 .sheet-stats .dash-tile { min-height: 0 !important; padding: 14px 16px; }

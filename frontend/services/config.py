@@ -148,6 +148,16 @@ def update_strava_connection(username, strava_id, access_token, expires_at, refr
     }, headers=HEADERS)
     return r.status_code == 200
 
+def get_strava_import(username):
+    """Connexion et progression de l'import Strava, ou ``None`` si l'API ne répond pas."""
+    try:
+        r = requests.get(f"{BASE_URL}/users/{username}/strava", headers=HEADERS, timeout=5)
+        r.raise_for_status()
+        etat = r.json()
+    except requests.RequestException:
+        return None
+    return {"connecte": bool(etat.get("is_strava_connected")), "import": etat.get("import")}
+
 def disconnect_strava(username):
     r = requests.delete(f"{BASE_URL}/users/{username}/strava", headers=HEADERS)
     return r.status_code == 200
