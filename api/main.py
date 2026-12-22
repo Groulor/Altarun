@@ -523,12 +523,16 @@ def get_club_members(club_id):
 def add_member_to_team(club_id, team_id):
     data = request.get_json()
     user_id = data.get('user_id')
-    # TODO : vérifier que data['admin_id'] est bien l'administrateur du club (non contrôlé aujourd'hui)
 
     # Récupération des objets ou erreur 404 si l'ID n'existe pas
     user = User.query.get_or_404(user_id)
     club = Club.query.get_or_404(club_id)
-    team = Team.query.get_or_404(team_id)
+    # L'équipe doit appartenir à CE club : sinon l'admin d'un club pourrait agir sur un autre
+    team = Team.query.filter_by(id=team_id, club_id=club_id).first_or_404()
+
+    # 0. VERIFICATION : la demande vient-elle de l'admin du club ?
+    if club.admin_id != data.get('admin_id'):
+        return {'error': 'Action réservée à l\'admin'}, 403
 
     # 1. VERIFICATION : Est-ce que l'utilisateur est membre du club ?
     # On utilise "club.members" car c'est le backref défini dans ton modèle
