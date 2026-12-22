@@ -88,9 +88,12 @@ services:
       - api/.env
     environment:
       DATABASE_URL: postgresql://altarun:${POSTGRES_PASSWORD}@altarun_db:5432/altarun
+      REDIS_URL: redis://altarun_redis:6379/0 # limite des essais de connexion
     depends_on:
       altarun_db:
         condition: service_healthy # les migrations ne partent qu'une fois Postgres prêt
+      altarun_redis:
+        condition: service_healthy
     networks:
       local-network:
         ipv4_address: 172.20.10.1

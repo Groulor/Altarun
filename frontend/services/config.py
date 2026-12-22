@@ -7,6 +7,7 @@ import pyotp
 import qrcode
 import requests
 from dotenv import load_dotenv, set_key
+from flask import has_request_context, request
 
 load_dotenv()
 BASE_URL = os.environ.get("API_URL")
@@ -17,6 +18,25 @@ API_KEY = os.environ.get("API_TOKEN")
 HEADERS = {
     "Authorization": f"Bearer {API_KEY}"
 }
+
+
+class TropDEssais(Exception):
+    """L'API refuse de vérifier : trop de mots de passe ou de codes faux. Le message est affichable."""
+
+
+def _entetes_visiteur():
+    """En-têtes de l'API avec l'adresse du visiteur, pour limiter les essais de connexion.
+
+    ``CF-Connecting-IP`` est posé par Cloudflare, seul chemin public vers le site.
+    """
+    if not has_request_context():
+        return HEADERS
+    return {**HEADERS, "X-Client-IP": request.headers.get("CF-Connecting-IP") or request.remote_addr or ""}
+
+
+def _verifier_essais(r):
+    if r.status_code == 429:
+        raise TropDEssais(r.json().get("error", "Trop d'essais. Réessaie plus tard."))
 
 
 def isThereASecretKey() :
@@ -40,7 +60,8 @@ def get_git_version():
         return "unknown"
 
 def check_password(username, password):
-    r = requests.post(f"{BASE_URL}/auth", json={"username": username, "password": password}, headers=HEADERS)
+    r = requests.post(f"{BASE_URL}/auth", json={"username": username, "password": password}, headers=_entetes_visiteur())
+    _verifier_essais(r)
     return r.status_code == 200
 
 def request_password_reset(email):
@@ -115,6 +136,7 @@ def is_2fa_enabled(username):
 
 def verify_2fa_token(username, token):
     r = requests.post(f"{BASE_URL}/users/{username}/2fa/verify", json={"token": token}, headers=HEADERS)
+    _verifier_essais(r)
     if r.status_code == 200:
         return r.json().get("valid", False)
     return False
@@ -163,17 +185,19 @@ def disconnect_strava(username):
     return r.status_code == 200
 
 def update_profile_picture(username, file_storage):
+    """Envoie la photo à l'API. Renvoie ``None`` si tout va bien, sinon le message d'erreur."""
     # On prépare le fichier pour l'envoi via requests
     files = {'photo': (file_storage.filename, file_storage.stream, file_storage.mimetype)}
     try:
         r = requests.post(f"{BASE_URL}/users/{username}/photo", files=files, headers=HEADERS)
-        return r.status_code == 200
-    except Exception:
-        return False
+        return None if r.status_code == 200 else r.json().get("error", "Photo refusée")
+    except (requests.RequestException, ValueError):
+        return "Photo non enregistrée, réessaie dans un instant"
 
 def update_password(username, current_password, new_password):
     # Authentifier l'utilisateur avec le mot de passe actuel
-    auth_response = requests.post(f"{BASE_URL}/auth", json={"username": username, "password": current_password}, headers=HEADERS)
+    auth_response = requests.post(f"{BASE_URL}/auth", json={"username": username, "password": current_password}, headers=_entetes_visiteur())
+    _verifier_essais(auth_response)
     if auth_response.status_code != 200:
         return False  # Mot de passe actuel incorrect
 

@@ -99,6 +99,12 @@ jobs:
           gunzip -c sauvegardes/*.sql.gz | docker compose exec -T altarun_db psql -q -v ON_ERROR_STOP=1 -U altarun altarun
           test "$(compter)" = 1
           docker compose up -d --wait
+      - name: La limite d'essais est partagée entre les processus (vrai Redis)
+        run: |
+          docker compose exec -T altarun_app python -c "
+          import requests, services.config as c
+          codes = [requests.post(c.BASE_URL + '/auth', headers=c.HEADERS, json={'username': 'ci', 'password': 'faux'}).status_code for _ in range(6)]
+          assert codes == [401] * 5 + [429], codes"
       - name: Mémoire utilisée
         run: docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}'
       - if: failure()
