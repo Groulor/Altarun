@@ -1,5 +1,7 @@
 # Altarun-app
 
+[![CI](https://github.com/Groulor/Altarun/actions/workflows/ci.yml/badge.svg)](https://github.com/Groulor/Altarun/actions/workflows/ci.yml)
+
 Application web autour de la course à pied basée sur l'API **Strava**.
 
 Le projet se découpe en trois étapes :

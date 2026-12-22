@@ -169,13 +169,12 @@ def test_a_locked_task_never_makes_other_workers_wait(api_app_pg) -> None:
     verrou_pose, fin = threading.Event(), threading.Event()
 
     def transaction_longue():
-        with api_app_pg.app_context():
-            with db.engine.connect() as c:
-                tx = c.begin()
-                c.execute(text("select 1 from strava_sync order by maj_le limit 1 for update"))
-                verrou_pose.set()
-                fin.wait(timeout=5)
-                tx.rollback()
+        with api_app_pg.app_context(), db.engine.connect() as c:
+            tx = c.begin()
+            c.execute(text("select 1 from strava_sync order by maj_le limit 1 for update"))
+            verrou_pose.set()
+            fin.wait(timeout=5)
+            tx.rollback()
 
     t = threading.Thread(target=transaction_longue)
     t.start()

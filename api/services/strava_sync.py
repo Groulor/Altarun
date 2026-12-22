@@ -13,10 +13,9 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from sqlalchemy import or_, select
-
 from database.extensions import db
 from database.models import StravaSync, User
+from sqlalchemy import or_, select
 
 PHASES_ACTIVES = ("resumes", "enrichissement")
 DUREE_MIN_S, DUREE_MAX_S = 30, 900

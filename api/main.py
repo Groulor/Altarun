@@ -1,35 +1,48 @@
-from flask import Flask, request, jsonify, send_file, abort
 import hmac
 import io
 import json
 import os
-from sqlalchemy.exc import IntegrityError
-
-from database.config import database_url
-from database.extensions import db
-from database.models import User, Club, Team, SportProfile, club_membership  # Importer les modèles pour qu'ils soient enregistrés
-from dotenv import load_dotenv
-from werkzeug.security import generate_password_hash, check_password_hash
 import random
-import pyotp
-from flask_mail import Mail, Message
 import secrets
 from datetime import datetime, timedelta
+
+import pyotp
+from database.config import database_url
+from database.extensions import db
+from database.models import (  # Importer les modèles pour qu'ils soient enregistrés
+    Club,
+    SportProfile,
+    Team,
+    User,
+    club_membership,
+)
+from dotenv import load_dotenv
+from flask import Flask, abort, jsonify, request, send_file
+from flask_mail import Mail, Message
+from services import strava_sync
 
 # Couche service : la logique BigQuery et Strava est extraite de ce fichier.
 from services.bigquery_service import (
     configure_credentials as configure_bigquery_credentials,
+)
+from services.bigquery_service import (
     get_last_etl_executions,
 )
-from services.sport_profile import ProfileError, validate as validate_sport_profile
-from services import strava_sync
-from services.strava_tokens import JetonIndisponible, jeton_valide as jeton_strava_valide
+from services.sport_profile import ProfileError
+from services.sport_profile import validate as validate_sport_profile
 from services.strava_service import (
     disconnect_user as disconnect_strava_user,
+)
+from services.strava_service import (
     get_strava_payload,
+)
+from services.strava_service import (
     update_user_tokens as update_strava_tokens,
 )
-
+from services.strava_tokens import JetonIndisponible
+from services.strava_tokens import jeton_valide as jeton_strava_valide
+from sqlalchemy.exc import IntegrityError
+from werkzeug.security import check_password_hash, generate_password_hash
 
 load_dotenv()
 
@@ -122,7 +135,7 @@ def get_users():
             db.session.rollback()
             return {'error': "Nom d'utilisateur ou e-mail déjà utilisé"}, 409
         return {'message': 'User created successfully'}, 201
-    
+
     users = User.query.all()
     return {'users': [user.username for user in users]}
 
@@ -142,7 +155,7 @@ def get_user(username):
         user.email = data.get('email', user.email)
         try :
             db.session.commit()
-        except Exception as e:
+        except Exception:
             db.session.rollback()
             return {'error': 'Email already in use'}, 400
         return {'message': 'User updated successfully'}, 200
@@ -194,7 +207,7 @@ def sport_profile(username):
 @app.route('/users/<username>/photo', methods=['GET'])
 def get_user_photo(username):
     user = User.query.filter_by(username=username).first()
-    
+
     if not user or not user.photo:
         return jsonify({'error': 'Photo not found'}), 404
 
@@ -205,31 +218,31 @@ def get_user_photo(username):
         as_attachment=False,
         download_name=f'{username}.png'
     )
-    
+
 @app.route('/users/<username>/photo', methods=['POST'])
 def upload_user_photo(username):
     user = User.query.filter_by(username=username).first()
     if not user:
         return {'error': 'User not found'}, 404
-    
+
     if 'photo' not in request.files:
         return {'error': 'No file part'}, 400
-        
+
     file = request.files['photo']
-    
+
     if file.filename == '':
         return {'error': 'No selected file'}, 400
 
     # On lit le fichier binaire et on l'enregistre
     user.photo = file.read()
     db.session.commit()
-    
+
     return {'message': 'Photo updated successfully'}, 200
 
 @app.route('/users/<username>/password', methods=['PUT'])
 def update_user_password(username):
     user = User.query.filter_by(username=username).first()
-    
+
     if not user:
         return jsonify({'error': 'User not found'}), 404
 
@@ -305,7 +318,7 @@ def request_reset_password():
     data = request.get_json()
     email = data.get('email')
     user = User.query.filter_by(email=email).first()
-    
+
     if user:
         # Générer un token sécurisé
         token = secrets.token_urlsafe(32)
@@ -313,13 +326,13 @@ def request_reset_password():
         # Le lien expire dans 1 heure
         user.reset_token_expiration = datetime.utcnow() + timedelta(hours=1)
         db.session.commit()
-        
+
         # Envoyer l'email
         reset_link = f"{app.config['FRONTEND_URL']}/reset-password/{token}"
         msg = Message("Réinitialisation de votre mot de passe Altarun",
                       recipients=[email], )
         msg.body = f"Bonjour {user.username},\n\nPour réinitialiser votre mot de passe, cliquez sur le lien suivant :\n{reset_link}\n\nCe lien expire dans 1 heure.\n\nSi vous n'avez pas demandé ceci, ignorez cet e-mail."
-        
+
         try:
             mail.send(msg)
             print(f"Sent password reset email to {email}")
@@ -335,18 +348,18 @@ def reset_password():
     data = request.get_json()
     token = data.get('token')
     new_password = data.get('new_password')
-    
+
     user = User.query.filter_by(reset_token=token).first()
-    
+
     if not user or user.reset_token_expiration < datetime.utcnow():
         return {'error': 'Jeton invalide ou expiré'}, 400
-        
+
     # Mise à jour du mot de passe
     user.password_hash = generate_password_hash(new_password)
     user.reset_token = None
     user.reset_token_expiration = None
     db.session.commit()
-    
+
     return {'message': 'Mot de passe mis à jour avec succès'}, 200
 
 @app.route('/users/<username>/2fa/status', methods=['GET'])
@@ -403,7 +416,9 @@ def check_email():
 def club_authenticate():
     data = request.get_json()
     club = Club.query.filter_by(id=data['id']).first()
-    if club.is_private==False or (club.is_private==True and check_password_hash(club.password_hash, data['password'])):
+    if club.is_private is False or (
+        club.is_private is True and check_password_hash(club.password_hash, data['password'])
+    ):
         return {'message': 'Authentication successful'}, 200
     return {'message': 'Invalid credentials'}, 401
 
@@ -412,18 +427,19 @@ def handle_clubs():
     if request.method == 'POST':
         data = request.get_json()
         user_id = data.get('user_id')
-        
+
         user = User.query.get(user_id)
-        if not user: return {'error': 'User not found'}, 404
-        
-        code=random.choices('ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', k=6) # Génération d'un code unique 
+        if not user:
+            return {'error': 'User not found'}, 404
+
+        code=random.choices('ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', k=6) # Génération d'un code unique
         while Club.query.filter_by(code=''.join(code)).first() is not None: # Vérification de l'unicité
             code=random.choices('ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', k=6)
-        
+
         new_club = Club(name=data['name'], admin_id=user_id, code=''.join(code))
         # L'admin rejoint automatiquement son club
         new_club.members.append(user)
-        
+
         db.session.add(new_club)
         db.session.commit()
         return {'message': f'Club {new_club.name} créé'}, 201
@@ -446,20 +462,22 @@ def get_club(club_id):
         'code': club.code,
         'is_private': club.is_private
     }
-    
-    
+
+
 # --- ROUTE JOIN (Rejoindre un club) ---
 
 @app.route('/clubs/<int:club_id>/join', methods=['POST'])
 def join_club(club_id):
     data = request.get_json()
     user_id = data.get('user_id') # Qui veut rejoindre ?
-    
+
     club = Club.query.get_or_404(club_id)
     user = User.query.get(user_id)
-    
-    if not user: return {'error': 'User not found'}, 404
-    if club in user.clubs: return {'error': 'Déjà membre'}, 400
+
+    if not user:
+        return {'error': 'User not found'}, 404
+    if club in user.clubs:
+        return {'error': 'Déjà membre'}, 400
 
     user.clubs.append(club)
     db.session.commit()
@@ -476,7 +494,7 @@ def handle_teams(club_id):
         # Seul l'admin du club (vérifié via user_id du JSON) peut créer
         if club.admin_id != data.get('user_id'):
             return {'error': 'Action réservée à l\'admin'}, 403
-        
+
         new_team = Team(name=data['name'], club_id=club_id)
         db.session.add(new_team)
         db.session.commit()
@@ -505,7 +523,7 @@ def get_club_members(club_id):
 def add_member_to_team(club_id, team_id):
     data = request.get_json()
     user_id = data.get('user_id')
-    admin_id = data.get('admin_id') # vérifier que c'est l'admin qui fait l'action
+    # TODO : vérifier que data['admin_id'] est bien l'administrateur du club (non contrôlé aujourd'hui)
 
     # Récupération des objets ou erreur 404 si l'ID n'existe pas
     user = User.query.get_or_404(user_id)
@@ -533,7 +551,7 @@ def add_member_to_team(club_id, team_id):
         team.members.append(user)
         db.session.commit()
         return {'message': f'{user.username} a ete ajoute avec succes a l equipe {team.name}'}, 200
-    
+
     return {'message': 'L utilisateur est deja dans cette equipe.'}, 200
 
 @app.route('/admin/stats', methods=['GET'])
@@ -542,21 +560,21 @@ def get_admin_stats():
     total_users = User.query.count()
     total_clubs = Club.query.count()
     total_teams = Team.query.count()
-    
+
     # Strava
     users_with_strava = User.query.filter_by(is_strava_connected=True).count()
     strava_percentage = (users_with_strava / total_users * 100) if total_users > 0 else 0
-    
+
     # Moyennes
     # Nombre total d'adhésions (table de liaison club_membership)
     total_memberships = db.session.query(club_membership).count()
     avg_clubs_per_user = (total_memberships / total_users) if total_users > 0 else 0
     avg_users_per_club = (total_memberships / total_clubs) if total_clubs > 0 else 0
-    
+
     # Evolution (Exemple : inscrits les 7 derniers jours)
     seven_days_ago = datetime.utcnow() - timedelta(days=7)
     new_users_week = User.query.filter(User.created_at >= seven_days_ago).count()
-    
+
     return jsonify({
         'total_users': total_users,
         'total_clubs': total_clubs,
@@ -584,13 +602,13 @@ def get_all_users_admin():
 def update_user_role(user_id):
     data = request.get_json()
     user = User.query.get_or_404(user_id)
-    
+
     # On met à jour le statut admin
     if 'is_admin' in data:
         user.is_admin = data['is_admin']
         db.session.commit()
         return {'message': f'Rôle mis à jour pour {user.username}'}, 200
-    
+
     return {'error': 'Données manquantes'}, 400
 
 

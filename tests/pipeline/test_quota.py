@@ -7,7 +7,6 @@ from datetime import datetime, timezone
 
 import fakeredis
 import pytest
-
 from altarun_ingestion.quota import Limiteur
 
 

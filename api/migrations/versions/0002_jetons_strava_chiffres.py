@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import sqlalchemy as sa
 from alembic import op
-
 from database.chiffrement import chiffrer, dechiffrer, est_chiffre
 
 revision = "0002"

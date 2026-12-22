@@ -12,7 +12,6 @@ from datetime import datetime, timedelta
 
 import fakeredis
 import pytest
-
 from altarun_ingestion import api, brut, historique, quota, worker
 from altarun_ingestion.config import Config
 
@@ -83,7 +82,7 @@ def test_worker_killed_mid_import_resumes_without_loss(monde) -> None:
     with pytest.raises(Crash):
         _tourner(monde, "w1")
     # Pages 1 et 2 écrites et validées. Chaque page reprend la dernière activité de la
-    # précédente (curseur − 1 s), écartée car déjà écrite : 200 + 199 activités distinctes.
+    # précédente (curseur moins 1 s), écartée car déjà écrite : 200 + 199 activités distinctes.
     ecrites = {lg["activity_id"] for lg in _lignes(monde, "summary")}
     assert monde["etat"]()["activites_importees"] == len(ecrites) == 399
 
@@ -133,7 +132,7 @@ def test_crash_after_writing_but_before_saving_cursor_only_duplicates(monde, mon
 
 
 def test_quota_reached_releases_the_task_and_keeps_progress(monde) -> None:
-    imp, client_api, cfg = monde["worker"]("w1", l15=5)  # historique : 3 appels sur 5 (40 % libres)
+    imp, client_api, _cfg = monde["worker"]("w1", l15=5)  # historique : 3 appels sur 5 (40 % libres)
     tache = client_api.reserver("w1", 300)
     res = imp.traiter(tache)
     assert res.attente_s > 0
@@ -149,7 +148,7 @@ def test_revoked_access_stops_the_import(monde) -> None:
     monde["faux"].panne = (2, strava.AccesRefuse("401"))
     _tourner(monde, taches=1)
     assert monde["etat"]()["statut"] == "reconnexion"
-    imp, client_api, cfg = monde["worker"]("w2")
+    _imp, client_api, _cfg = monde["worker"]("w2")
     assert client_api.reserver("w2", 300) is None
 
 
@@ -157,7 +156,7 @@ def test_budget_makes_workers_take_turns(monde) -> None:
     """Budget de temps dépassé : la tâche est rendue après la page en cours, la progression est gardée."""
     import itertools
 
-    imp, client_api, cfg = monde["worker"]("w1", budget_s=0)
+    imp, client_api, _cfg = monde["worker"]("w1", budget_s=0)
     t = itertools.count(1_800_000_000, 10)
     imp.horloge = lambda: next(t)
     imp.traiter(client_api.reserver("w1", 300))

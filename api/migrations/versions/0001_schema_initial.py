@@ -4,7 +4,7 @@ Reprend à l'identique le schéma créé jusqu'ici par db.create_all(). Une base
 existante se rattache à cette révision sans rien recréer : alembic stamp 0001.
 
 Révision : 0001
-Précédente : 
+Précédente :
 Créée le : 2026-12-02 12:51:21.464943
 """
 
@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import sqlalchemy as sa
 from alembic import op
-
 
 revision = '0001'
 down_revision = None

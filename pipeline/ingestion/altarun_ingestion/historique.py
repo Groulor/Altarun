@@ -15,6 +15,7 @@ parallèle, et dès que le quota de sa priorité est atteint.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import time
 from dataclasses import dataclass
@@ -125,10 +126,9 @@ class ImportHistorique:
         return res
 
     def _liberer(self, athlete: int, **donnees) -> None:
-        try:
+        # En cas d'échec, la réservation expirera d'elle-même
+        with contextlib.suppress(api_mod.ReservationPerdue, api_mod.ApiErreur):
             self.api.avancer(athlete, self.worker_id, liberer=True, **donnees)
-        except (api_mod.ReservationPerdue, api_mod.ApiErreur):
-            pass  # la réservation expirera d'elle-même
 
     # --- phase 1 : résumés --------------------------------------------------------------------
 

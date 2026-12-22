@@ -1,10 +1,51 @@
-from flask import Flask, request, session, redirect, url_for, render_template, Response, jsonify
 import os
-from services.config import *
-from services.big_query_requests import *
-from services.dashboard_data import DashboardDataError, get_dashboard_payload
-from flask_login import LoginManager, UserMixin, login_user, login_required, logout_user, current_user
+
+import requests
+from dotenv import load_dotenv
+from flask import Flask, Response, jsonify, redirect, render_template, request, session, url_for
+from flask_login import (
+    LoginManager,
+    UserMixin,
+    current_user,
+    login_required,
+    login_user,
+    logout_user,
+)
 from flask_wtf.csrf import CSRFProtect
+from services.big_query_requests import get_last_elt_executions
+from services.config import (
+    BASE_URL,
+    check_club_password,
+    check_email_availability,
+    check_password,
+    create_club,
+    create_qr_code,
+    create_user,
+    disable_2fa,
+    disconnect_strava,
+    enable_2fa,
+    get_admin_dashboard_stats,
+    get_club_details,
+    get_club_id_by_code,
+    get_git_version,
+    get_profile_info,
+    get_users_list,
+    getSecretKey,
+    is_2fa_enabled,
+    isThereASecretKey,
+    join_club,
+    request_password_reset,
+    reset_password_with_token,
+    setSecretKey,
+    update_password,
+    update_profile_info,
+    update_profile_picture,
+    update_sport_profile,
+    update_strava_connection,
+    update_user_role,
+    verify_2fa_token,
+)
+from services.dashboard_data import DashboardDataError, get_dashboard_payload
 
 basedir = os.path.abspath(os.path.dirname(__file__))
 app = Flask(__name__)
@@ -60,11 +101,11 @@ def settings():
     context["sport_profile"] = infos.get("sport_profile")
     context["is_admin"] = infos.get("is_admin", False)
     is_strava_connected = infos.get("is_strava_connected", False)
-    
+
     # Récupérer les messages d'erreur et de succès
     context["error"] = request.args.get('error')
     context["message"] = request.args.get('message')
-    
+
     context["is_strava_connected"] = is_strava_connected
     context["is_2fa_enabled"] = infos.get("is_2fa_enabled", False)
     if infos:
@@ -78,7 +119,7 @@ def settings():
                 file = request.files['profile_picture']
                 if file.filename != '':
                     update_profile_picture(current_user.id, file)
-                    
+
             first_name = request.form.get("first_name")
             last_name = request.form.get("last_name")
             email = request.form.get("email")
@@ -134,27 +175,26 @@ def login():
         return redirect(url_for('index'))
     context = {}
     context["version"] = app.config["APP_VERSION"]
-    
-    if request.method == "POST":
-        if request.form.get("action") == "login":
-            username = request.form.get("username")
-            password = request.form.get("password")
-            if check_password(username, password):
-                is_2fa_enabled_flag = is_2fa_enabled(username)
-                if is_2fa_enabled_flag:
-                    # SI 2FA : STOCKAGE TEMPORAIRE DANS LA SESSION
-                    # On ne connecte pas encore l'utilisateur, on le met "en attente"
-                    session['pre_2fa_user'] = username
-                    return redirect(url_for('two_fa'))
-                else :
-                    user = User(username)
-                    login_user(user)
-                    session['username'] = username  # Stocke le nom d'utilisateur dans la session
-                    session.pop('pre_2fa_user', None) # Nettoyage de sécurité
-                    return redirect(url_for('index'))
-            else:
-                context["erreur"] = "Nom d'utilisateur ou mot de passe incorrect."
-            
+
+    if request.method == "POST" and request.form.get("action") == "login":
+        username = request.form.get("username")
+        password = request.form.get("password")
+        if check_password(username, password):
+            is_2fa_enabled_flag = is_2fa_enabled(username)
+            if is_2fa_enabled_flag:
+                # SI 2FA : STOCKAGE TEMPORAIRE DANS LA SESSION
+                # On ne connecte pas encore l'utilisateur, on le met "en attente"
+                session['pre_2fa_user'] = username
+                return redirect(url_for('two_fa'))
+            else :
+                user = User(username)
+                login_user(user)
+                session['username'] = username  # Stocke le nom d'utilisateur dans la session
+                session.pop('pre_2fa_user', None) # Nettoyage de sécurité
+                return redirect(url_for('index'))
+        else:
+            context["erreur"] = "Nom d'utilisateur ou mot de passe incorrect."
+
     return render_template('login.html', **context)
 
 @app.route('/two_fa', methods=["GET", "POST"])
@@ -167,17 +207,16 @@ def two_fa():
     if not username:
         return redirect(url_for('login'))
     context["username"] = username
-    if request.method == "POST":
-        if request.form.get("action")=="loginUser":
-            code_2fa = request.form.get("2fa_code")
-            if verify_2fa_token(username, code_2fa):
-                # Code 2FA correct, on connecte l'utilisateur
-                login_user(User(username))
-                session.pop('pre_2fa_user', None) # Nettoyage de sécurité
-                return redirect(url_for('index'))
-            else:
-                context["erreur"] = "Code 2FA incorrect. Veuillez réessayer."
-                return render_template('login_a2f.html',  **context)
+    if request.method == "POST" and request.form.get("action")=="loginUser":
+        code_2fa = request.form.get("2fa_code")
+        if verify_2fa_token(username, code_2fa):
+            # Code 2FA correct, on connecte l'utilisateur
+            login_user(User(username))
+            session.pop('pre_2fa_user', None) # Nettoyage de sécurité
+            return redirect(url_for('index'))
+        else:
+            context["erreur"] = "Code 2FA incorrect. Veuillez réessayer."
+            return render_template('login_a2f.html',  **context)
     return render_template('login_a2f.html', **context)
 
 @app.route('/')
@@ -218,7 +257,7 @@ def clubs():
     context["active_members"] = sum(c.get("members_count", 0) for c in clubs)
     context["is_strava_connected"] = infos.get("is_strava_connected", False)
     context["strava_login_url"] = URL_LOGIN_STRAVA
-    
+
     context["is_admin"] = infos.get("is_admin", False)
     context["first_name"] = infos.get("first_name", "")
 
@@ -229,18 +268,18 @@ def clubs():
             club_id=get_club_id_by_code(club_code)
             club_details=get_club_details(club_id)
             password = request.form.get("club_password")
-            
+
             if club_details==404:
-                context["error"] = f"Échec pour rejoindre le club : code invalide."
+                context["error"] = "Échec pour rejoindre le club : code invalide."
                 return render_template('clubs.html', **context)
             else :
                 is_private = club_details.get("is_private", False) # Club privé, demande de mot de passe
-                
+
                 # Cas 1: Club Privé ET pas de mot de passe fourni -> On ouvre la modale
                 if is_private and not password:
                     context["ask_password"] = True       # Flag pour le template
                     context["target_code"] = club_code   # Pour pré-remplir la modale
-                
+
                 # Cas 2: Club Privé AVEC mot de passe -> On vérifie puis on rejoint
                 elif is_private and password:
                     if check_club_password(club_id, password):
@@ -263,7 +302,7 @@ def clubs():
                         context["clubs"] = get_profile_info(current_user.id).get("clubs", [])
                     elif r == 400:
                         context["error"] = "Vous êtes déjà membre de ce club."
-                
+
         elif action == "create_club":
             club_name = request.form.get("club_name")
             if create_club(current_user.id, club_name):
@@ -272,7 +311,7 @@ def clubs():
                 context["clubs"] = get_profile_info(current_user.id).get("clubs", [])
             else:
                 context["error"] = "Erreur lors de la création du club (le nom est peut-être déjà pris)."
-                
+
     return render_template('clubs.html', **context)
 
 @app.route('/coach')
@@ -311,26 +350,25 @@ def signup():
         return redirect(url_for('index'))
     context = {}
     context["version"] = app.config["APP_VERSION"]
-    if request.method == "POST":
-        if request.form.get("action") == "signup":
-            context["username"] = request.form.get("username")
-            context["password"] = request.form.get("password")
-            confirm_password = request.form.get("confirm_password")
-            context["email"] = request.form.get("email")
-            if check_email_availability(context["email"]):
-                if context["password"] != confirm_password:
-                    context["erreur"] = "Le mot de passe et la confirmation ne correspondent pas."
-                else :
-                    result = create_user(context["username"], context["email"], context["password"])
-                    if result:
-                        user = User(context["username"])
-                        login_user(user)
-                        session['username'] = context["username"]  # Stocke le nom d'utilisateur dans la session
-                        return redirect(url_for('index'))
-                    else:
-                        context["erreur"] = "Échec de la création du compte. Le nom d'utilisateur est peut-être déjà pris."
-            else:
-                context["erreur"] = "L'adresse e-mail est déjà utilisée."
+    if request.method == "POST" and request.form.get("action") == "signup":
+        context["username"] = request.form.get("username")
+        context["password"] = request.form.get("password")
+        confirm_password = request.form.get("confirm_password")
+        context["email"] = request.form.get("email")
+        if check_email_availability(context["email"]):
+            if context["password"] != confirm_password:
+                context["erreur"] = "Le mot de passe et la confirmation ne correspondent pas."
+            else :
+                result = create_user(context["username"], context["email"], context["password"])
+                if result:
+                    user = User(context["username"])
+                    login_user(user)
+                    session['username'] = context["username"]  # Stocke le nom d'utilisateur dans la session
+                    return redirect(url_for('index'))
+                else:
+                    context["erreur"] = "Échec de la création du compte. Le nom d'utilisateur est peut-être déjà pris."
+        else:
+            context["erreur"] = "L'adresse e-mail est déjà utilisée."
     return render_template('signup.html', **context)
 
 
@@ -339,13 +377,13 @@ def forgot_password():
     if current_user.is_authenticated:
         return redirect(url_for('index'))
     context = {"version": app.config["APP_VERSION"]}
-    
+
     if request.method == 'POST':
         email = request.form.get('email')
         request_password_reset(email)
         # On affiche le message quoi qu'il arrive
         context["message"] = "Si un compte est associé à cet email, vous recevrez un lien de réinitialisation."
-        
+
     return render_template('forgot_password.html', **context)
 
 @app.route('/reset-password/<token>', methods=['GET', 'POST'])
@@ -353,11 +391,11 @@ def reset_password_view(token):
     if current_user.is_authenticated:
         return redirect(url_for('index'))
     context = {"version": app.config["APP_VERSION"]}
-    
+
     if request.method == 'POST':
         password = request.form.get('password')
         confirm = request.form.get('confirm_password')
-        
+
         if password != confirm:
             context["erreur"] = "Les mots de passe ne correspondent pas."
         else:
@@ -366,7 +404,7 @@ def reset_password_view(token):
                 return redirect(url_for('login', message="Mot de passe réinitialisé. Connectez-vous."))
             else:
                 context["erreur"] = msg
-                
+
     return render_template('reset_password.html', **context)
 
 
@@ -376,7 +414,7 @@ def exchange_token():
     code = request.args.get('code')
     if not code:
         return "Erreur : Pas de code reçu de Strava."
-    
+
     token_response = requests.post(
         'https://www.strava.com/oauth/token',
         data={
@@ -386,13 +424,13 @@ def exchange_token():
             'grant_type': 'authorization_code'
         }
     )
-    
+
     data = token_response.json()
     access_token = data.get('access_token')
     refresh_token = data.get('refresh_token')
     strava_id = data.get('athlete', {}).get('id')
     expires_at = data.get('expires_at')
-    
+
     if not access_token or not refresh_token:
         return redirect(url_for('settings', error="Erreur lors de l'échange du token avec Strava."))
 
@@ -408,7 +446,7 @@ def admin():
     infos = get_profile_info(current_user.id)
     if not infos.get("is_admin", False):
         return redirect(url_for('index'))
-    
+
     context = {
         "version": app.config["APP_VERSION"],
         "is_admin": True,
@@ -420,13 +458,13 @@ def admin():
     if request.method == 'POST':
         action = request.form.get('action')
         target_user_id = request.form.get('user_id')
-        
+
         if action == 'promote':
             if update_user_role(target_user_id, True):
                 context["message"] = "Utilisateur promu Administrateur avec succès."
             else:
                 context["error"] = "Erreur lors de la promotion."
-                
+
         elif action == 'demote':
             # Sécurité : on empêche de se rétrograder soi-même
             if str(infos.get('id')) == str(target_user_id):
@@ -440,7 +478,7 @@ def admin():
     # CHARGEMENT DES DONNÉES
     context["stats"] = get_admin_dashboard_stats()
     context["users"] = get_users_list() # On récupère la liste des users
-    
+
     return render_template('admin.html', **context)
 
 @app.route('/profile-picture/<username>')
@@ -453,21 +491,21 @@ def profile_picture(username):
     HEADERS = {
         "Authorization": f"Bearer {API_KEY}"
     }
-    
+
     try:
         # On récupère l'image depuis l'API (stream=True est important pour la mémoire)
         resp = requests.get(api_url, stream=True, headers=HEADERS)
-        
+
         if resp.status_code == 200:
             # On renvoie l'image au navigateur exactement comme on l'a reçue
             return Response(
-                resp.iter_content(chunk_size=1024), 
+                resp.iter_content(chunk_size=1024),
                 content_type=resp.headers['Content-Type']
             )
         else:
             # Si pas d'image, redirection vers l'avatar par défaut statique du front
             return redirect(url_for('static', filename='images/logo.svg'))
-            
+
     except Exception:
         return redirect(url_for('static', filename='images/logo.svg'))
 

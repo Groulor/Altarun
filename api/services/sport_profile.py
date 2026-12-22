@@ -22,7 +22,7 @@ def _number(value, name: str, lo: float, hi: float, integer: bool = False) -> fl
         raise ProfileError(f"{name} doit être un nombre")
     if not lo <= value <= hi:
         raise ProfileError(f"{name} doit être compris entre {lo:g} et {hi:g}")
-    return int(round(value)) if integer else float(value)
+    return round(value) if integer else float(value)
 
 
 def validate(payload: dict) -> dict:
