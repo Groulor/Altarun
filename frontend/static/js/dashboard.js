@@ -1406,6 +1406,46 @@
         }
     }
 
+    /** Étape 2 de l'accueil : progression réelle de l'import, sans redessiner le reste du panneau. */
+    let importStep = null;
+    function followImport(node, sub) {
+        const first = !importStep;
+        importStep = { ...importStep, node, sub };
+        if (first) window.AltarunImport.suivre(showImport);
+        else if (importStep.last) showImport(importStep.last);
+    }
+
+    function showImport(s) {
+        importStep.last = s;
+        const { node, sub } = importStep;
+        const p = node.querySelector("p");
+        const app = S.app().dataset;
+        const done = s.etat === "fini";
+        node.className = `onboard-step ${done ? "done" : "active"}`;
+        node.querySelector(".onboard-n").textContent = done ? "✓" : "2";
+        p.setAttribute("role", "status");
+        const text = done ? `${s.texte} Ton tableau de bord s'affichera ici dès que tes statistiques seront calculées.` : s.texte;
+        if (p.textContent !== text) p.textContent = text;
+        const link = node.querySelector("a");
+        if (s.etat === "reconnexion" && !link) p.after(h("a", { class: "primary-btn strava", href: app.stravaUrl || app.settingsUrl }, "Reconnecter Strava"));
+        if (sub) sub.textContent = done ? "Ton historique Strava est importé." : s.etat === "reconnexion" ? "Reconnecte Strava pour reprendre l'import." : "Ton historique Strava est en cours d'import.";
+        if (["cours", "fini"].includes(s.etat) && importStep.checked !== s.texte) {
+            importStep.checked = s.texte;
+            checkReady();
+        }
+    }
+
+    /** Les séances sont-elles prêtes à afficher ? « reload » met aussi à jour le cache de la page. */
+    async function checkReady() {
+        clearTimeout(importStep.timer);
+        importStep.timer = setTimeout(checkReady, 60000);
+        try {
+            const r = await fetch($("dashboard").dataset.source, { credentials: "same-origin", cache: "reload" });
+            const payload = r.ok ? await r.json() : null;
+            if (payload && payload.activities && payload.activities.length) location.reload();
+        } catch { /* rien à afficher pour l'instant */ }
+    }
+
     /** Nouveau compte : pas encore d'activité. On guide plutôt que d'afficher des graphiques vides. */
     function renderEmptyHome() {
         const app = S.app().dataset;
@@ -1425,11 +1465,12 @@
             h("ol", { class: "onboard-steps" },
                 step(1, "Lier Strava", linked ? "Compte lié." : "Ton historique est importé une fois, puis chaque séance arrive toute seule.", linked ? "done" : "todo",
                     linked ? null : h("a", { class: "primary-btn strava", href: app.stravaUrl || app.settingsUrl }, "Lier mon compte Strava")),
-                step(2, "Import de l'historique", linked ? "En cours : tes séances apparaîtront ici dès qu'elles sont synchronisées." : "Automatique après la liaison.", linked ? "active" : "wait"),
+                step(2, "Import de l'historique", linked ? "Vérification de l'import…" : "Automatique après la liaison.", linked ? "active" : "wait"),
                 step(3, "Profil sportif", profiled ? "Objectifs et fréquences cardiaques enregistrés." : "Objectifs, FC max et de repos : ils servent au calcul de ta charge.", profiled ? "done" : "todo",
                     profiled ? null : h("button", { type: "button", class: "ghost-btn", onclick: (e) => P.openEditor({ focus: "targets", returnFocus: e.currentTarget }) }, "Remplir mon profil"))),
             h("a", { class: "link onboard-clubs", href: app.clubsUrl }, "En attendant, rejoins ou crée un club →"));
         $("home-right").replaceChildren(panelNode);
+        if (linked) followImport(panelNode.querySelectorAll(".onboard-step")[1], sub);
         window.AltarunShellData = { notifications: linked ? [] : [{ icon: "S", kind: "strava", title: "Strava", text: "Lie ton compte pour importer tes activités", time: "", href: app.settingsUrl }] };
         if (!renderEmptyHome.bound) { renderEmptyHome.bound = true; P.onChange(() => renderEmptyHome()); }
     }

@@ -63,6 +63,7 @@
                             </header>
                             {% if is_strava_connected %}
                                 <p class="status-line ok"><span class="dot"></span><span class="strava-sync" id="strava-sync" data-source="{{ url_for('dashboard_data') }}">Compte connecté</span></p>
+                                <p class="import-line" id="strava-import" role="status" hidden></p>
                                 <form method="POST" action="{{ url_for('settings') }}" class="card-foot">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                     <input type="hidden" name="action" value="disconnect_strava">
@@ -129,6 +130,23 @@
             };
             if (window.ALTARUN_DATA) show(window.ALTARUN_DATA.meta);
             else fetch(el.dataset.source, { credentials: 'same-origin' }).then((r) => r.json()).then((p) => show(p.meta)).catch(() => {});
+        })();
+
+        // Progression de l'import de l'historique
+        (function () {
+            const el = document.getElementById('strava-import');
+            if (!el || window.ALTARUN_DATA) return;
+            window.AltarunImport.suivre((s) => { 
+                el.hidden = false;
+                el.textContent = s.texte;
+                const url = document.getElementById('app').dataset.stravaUrl;
+                if (s.etat === 'reconnexion' && url) {
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.textContent = 'Reconnecter Strava';
+                    el.append(' ', a);
+                }
+            });
         })();
 
         // Résumé du profil sportif + ouverture de l'éditeur

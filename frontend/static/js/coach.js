@@ -418,12 +418,18 @@
                     h("div", {}, h("strong", {}, "Coach Altarun"), h("span", { class: "coach-status" }, linked ? "En attente de tes premières activités" : "Strava non connecté"))),
                 h("div", { class: "empty-body" },
                     h("h2", {}, linked ? "Tes activités arrivent." : "Le coach a besoin de tes séances."),
-                    h("p", {}, linked
+                    h("p", { id: "coach-import" }, linked
                         ? "Ton compte Strava est lié : l'historique est en cours d'import. Le coach s'active dès que tes premières séances sont synchronisées."
                         : "Lie ton compte Strava : ton historique est importé une fois, puis chaque nouvelle séance arrive automatiquement. Le coach calcule ensuite ta forme, ta charge et ta prochaine séance."),
                     h("div", { class: "empty-actions" },
                         linked ? null : h("a", { class: "primary-btn strava", href: app.stravaUrl || app.settingsUrl }, "Lier mon compte Strava"),
                         h("button", { type: "button", class: "ghost-btn", onclick: (e) => P.openEditor({ focus: "race", returnFocus: e.currentTarget }) }, "Remplir mon profil sportif"))))));
+        if (linked) window.AltarunImport.suivre((s) => {
+            const p = document.getElementById("coach-import");
+            if (!p) return;
+            p.setAttribute("role", "status");
+            p.textContent = `${s.texte} Le coach s'activera dès que tes statistiques seront calculées.`;
+        });
     }
 
     async function init() {
