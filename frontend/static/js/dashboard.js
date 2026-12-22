@@ -1428,7 +1428,7 @@
         if (p.textContent !== text) p.textContent = text;
         const link = node.querySelector("a");
         if (s.etat === "reconnexion" && !link) p.after(h("a", { class: "primary-btn strava", href: app.stravaUrl || app.settingsUrl }, "Reconnecter Strava"));
-        if (sub) sub.textContent = done ? "Ton historique Strava est importé." : s.etat === "reconnexion" ? "Reconnecte Strava pour reprendre l'import." : "Ton historique Strava est en cours d'import.";
+        if (sub) sub.textContent = done ? "Ton historique Strava est importé." : s.etat === "reconnexion" ? "Reconnecte Strava pour reprendre l'import." : s.etat === "suspendu" ? "Import en pause du côté de Strava." : "Ton historique Strava est en cours d'import.";
         if (["cours", "fini"].includes(s.etat) && importStep.checked !== s.texte) {
             importStep.checked = s.texte;
             checkReady();

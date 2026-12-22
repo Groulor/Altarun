@@ -431,7 +431,10 @@ def reset_password_view(token):
 def exchange_token():
     code = request.args.get('code')
     if not code:
-        return "Erreur : Pas de code reçu de Strava."
+        return redirect(url_for('settings', error="Connexion à Strava annulée."))
+    # L'utilisateur peut décocher l'accès à ses activités : sans lui, aucun import n'est possible
+    if 'activity:read_all' not in request.args.get('scope', '').split(','):
+        return redirect(url_for('settings', error="Altarun a besoin de l'accès à tes activités : relie Strava en laissant toutes les cases cochées."))
 
     token_response = requests.post(
         'https://www.strava.com/oauth/token',

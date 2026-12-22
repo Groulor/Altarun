@@ -49,6 +49,8 @@ def test_strava_page_params_and_quota_usage() -> None:
 @pytest.mark.parametrize("reponse, erreur", [
     ((429, {}), strava.QuotaStravaDepasse),
     ((401, {}), strava.AccesRefuse),
+    ((403, {"errors": [{"resource": "Application", "field": "Status", "code": "Inactive"}]}), strava.ApplicationInactive),
+    ((403, {"errors": [{"resource": "Athlete", "field": "access_token", "code": "invalid"}]}), strava.AccesRefuse),
     ((404, {}), strava.ActiviteIntrouvable),
     ((502, {}), strava.StravaErreur),
     (requests.ConnectionError("coupé"), strava.StravaErreur),

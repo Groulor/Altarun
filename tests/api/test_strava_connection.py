@@ -24,7 +24,7 @@ def test_tokens_are_never_returned(api_client, auth_headers, louis) -> None:
     assert data == {
         "is_strava_connected": True, "strava_id": 123456, "strava_expires_at": 2_000_000_000,
         # La connexion lance l'import d'historique ; sa progression est visible
-        "import": {"statut": "resumes", "activites_importees": 0, "activites_enrichies": 0},
+        "import": {"statut": "resumes", "activites_importees": 0, "activites_enrichies": 0, "suspendu": False},
     }
 
 

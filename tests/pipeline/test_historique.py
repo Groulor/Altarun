@@ -70,7 +70,7 @@ def test_full_import_then_recent_heart_rate_zones(monde) -> None:
     assert max(resumes.values()) == 1, "aucun doublon sans interruption, même à la frontière de page"
     assert {lg["activity_id"] for lg in _lignes(monde, "zones")} == _recentes_avec_cardio(monde)
     assert monde["etat"]() == {"statut": "termine", "activites_importees": N,
-                               "activites_enrichies": len(_recentes_avec_cardio(monde))}
+                               "activites_enrichies": len(_recentes_avec_cardio(monde)), "suspendu": False}
     # 4 pages de résumés + pages d'enrichissement + un appel de zones par activité récente avec cardio
     assert monde["faux"].appels < 4 + 10 + len(_recentes_avec_cardio(monde))
 
@@ -162,3 +162,21 @@ def test_budget_makes_workers_take_turns(monde) -> None:
     imp.traiter(client_api.reserver("w1", 300))
     assert monde["etat"]()["activites_importees"] == 200
     assert client_api.reserver("w2", 300) is not None
+
+
+def test_inactive_application_pauses_the_import_then_resumes_alone(monde) -> None:
+    """403 « Application Inactive » : ce n'est pas à l'athlète de se reconnecter."""
+    from altarun_ingestion import strava
+
+    monde["faux"].panne = (2, strava.ApplicationInactive("suspendue"))
+    imp, client_api, cfg = monde["worker"]("w1")
+    res = imp.traiter(client_api.reserver(cfg.worker_id, 300, ["resumes"]))
+    assert res.attente_s == historique.ATTENTE_APPLICATION_INACTIVE_S
+    etat = monde["etat"]()
+    assert (etat["statut"], etat["activites_importees"], etat["suspendu"]) == ("resumes", 200, True)
+
+    _tourner(monde)  # Strava a rétabli l'accès : aucune reconnexion nécessaire
+    etat = monde["etat"]()
+    assert (etat["statut"], etat["suspendu"]) == ("termine", False)
+    # À la reprise, la frontière de page est relue (doublon exact possible) : rien ne doit manquer
+    assert {lg["activity_id"] for lg in _lignes(monde, "summary")} == {a["id"] for a in monde["acts"]}
