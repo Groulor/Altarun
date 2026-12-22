@@ -9,3 +9,5 @@ google-cloud-bigquery
 psycopg[binary]
 alembic
 cryptography
+redis
+Pillow

@@ -119,3 +119,35 @@ def test_strava_connection_refused_without_calling_strava(connecte, monkeypatch,
     r = connecte.get(f"/exchange_token?{params}")
     assert r.status_code == 302
     assert message in r.headers["Location"]
+
+
+def test_too_many_tries_shows_the_waiting_time(client, monkeypatch) -> None:
+    import services.config as config
+
+    envois = []
+
+    def post(url, **kw):
+        envois.append(kw["headers"])
+        return ReponseApi({"error": "Trop d'essais. Réessaie dans 15 minutes."}, 429)
+
+    monkeypatch.setattr(config.requests, "post", post)
+    r = client.post("/login", data={"action": "login", "username": "louis", "password": "x"},
+                    headers={"CF-Connecting-IP": "9.9.9.9"})
+    assert r.status_code == 429
+    assert "Réessaie dans 15 minutes" in r.get_data(as_text=True)
+    assert envois[0]["X-Client-IP"] == "9.9.9.9"
+
+    with client.session_transaction() as s:
+        s["pre_2fa_user"] = "louis"
+    r = client.post("/two_fa", data={"action": "loginUser", "2fa_code": "000000"})
+    assert r.status_code == 429
+    assert "Réessaie dans 15 minutes" in r.get_data(as_text=True)
+
+
+def test_oversized_photo_gives_a_message(connecte, monkeypatch) -> None:
+    import io
+
+    monkeypatch.setattr(sys.modules["app"], "get_profile_info", lambda u: {})
+    r = connecte.post("/settings", data={"action": "update_settings", "profile_picture": (io.BytesIO(b"0" * (16 * 1024 * 1024)), "p.jpg")})
+    assert r.status_code == 302
+    assert "15+Mo" in r.headers["Location"] or "15%20Mo" in r.headers["Location"]

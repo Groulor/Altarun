@@ -19,7 +19,7 @@ from database.models import (  # Importer les modèles pour qu'ils soient enregi
 from dotenv import load_dotenv
 from flask import Flask, abort, jsonify, request, send_file
 from flask_mail import Mail, Message
-from services import strava_sync
+from services import essais, photos, strava_sync
 
 # Couche service : la logique BigQuery et Strava est extraite de ce fichier.
 from services.bigquery_service import (
@@ -66,6 +66,9 @@ app.config['MAIL_PASSWORD'] = os.getenv('MAIL_PASSWORD')
 app.config['MAIL_DEFAULT_SENDER'] = os.getenv('MAIL_USERNAME')
 app.config['FRONTEND_URL'] = os.getenv('APP_URL')
 
+# Taille maximale d'une requête : largement assez pour une photo de téléphone
+app.config['MAX_CONTENT_LENGTH'] = 15 * 1024 * 1024
+
 mail = Mail(app)
 
 db.init_app(app)
@@ -100,6 +103,11 @@ def check_api_key():
         if hmac.compare_digest(token.encode(), expected.encode()):
             return  # jeton valide pour ce périmètre
     abort(401, description="Accès refusé : Token Bearer invalide ou manquant")
+
+
+@app.errorhandler(essais.TropDEssais)
+def trop_d_essais(e):
+    return {'error': e.message}, 429, {'Retry-After': str(e.attente_s)}
 
 
 @app.route('/users', methods=['GET', 'POST'])
@@ -214,9 +222,8 @@ def get_user_photo(username):
     # Convertir le binaire en fichier lisible par Flask
     return send_file(
         io.BytesIO(user.photo),
-        mimetype='image/png', # Ou image/jpeg selon ce que vous stockez
-        as_attachment=False,
-        download_name=f'{username}.png'
+        mimetype=photos.type_mime(user.photo),
+        as_attachment=False
     )
 
 @app.route('/users/<username>/photo', methods=['POST'])
@@ -233,8 +240,11 @@ def upload_user_photo(username):
     if file.filename == '':
         return {'error': 'No selected file'}, 400
 
-    # On lit le fichier binaire et on l'enregistre
-    user.photo = file.read()
+    # Réduite et débarrassée de ses métadonnées avant d'être enregistrée
+    try:
+        user.photo = photos.reduire(file.read())
+    except photos.PhotoInvalide as e:
+        return {'error': str(e)}, 400
     db.session.commit()
 
     return {'message': 'Photo updated successfully'}, 200
@@ -307,9 +317,13 @@ def update_user_strava(username):
 
 @app.route('/auth', methods=['POST'])
 def authenticate():
-    data = request.get_json()
-    user = User.query.filter_by(username=data['username']).first()
-    if user and check_password_hash(user.password_hash, data['password']):
+    data = request.get_json(silent=True) or {}
+    username, password = str(data.get('username') or ''), str(data.get('password') or '')
+    # L'adresse du visiteur est transmise par le frontend, seul à pouvoir appeler cette route
+    tentative = essais.connexion(username, request.headers.get('X-Client-IP', ''))
+    user = User.query.filter_by(username=username).first()
+    if user and check_password_hash(user.password_hash, password):
+        tentative.reussie()
         return {'message': 'Authentication successful'}, 200
     return {'message': 'Invalid credentials'}, 401
 
@@ -395,8 +409,10 @@ def check_2fa_code(username):
     code = request.json.get('token')
     user = User.query.filter_by(username=username).first()
     if user and user.is_2fa_enabled:
+        tentative = essais.code_2fa(username)
         totp = pyotp.TOTP(user.two_fa_secret)
-        if totp.verify(code):
+        if totp.verify(str(code or '')):
+            tentative.reussie()
             return {'valid': True}, 200
         else:
             return {'valid': False}, 200

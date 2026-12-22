@@ -15,6 +15,7 @@ from flask_wtf.csrf import CSRFProtect
 from services.big_query_requests import get_last_elt_executions
 from services.config import (
     BASE_URL,
+    TropDEssais,
     check_club_password,
     check_email_availability,
     check_password,
@@ -79,6 +80,23 @@ if not isThereASecretKey(): #Si pas de clef secrete (utilisée pour les sessions
 else :
     app.secret_key=getSecretKey() #Lire la clef dans le .env et l'enregistrer dans l'app
 
+# Taille maximale d'un envoi (photo de profil) ; même limite que l'API
+app.config["MAX_CONTENT_LENGTH"] = 15 * 1024 * 1024
+
+@app.errorhandler(413)
+def envoi_trop_gros(_e):
+    return redirect(url_for('settings', error="Photo trop lourde : 15 Mo au maximum."))
+
+@app.errorhandler(TropDEssais)
+def trop_d_essais(e):
+    """Réaffiche la page en cours avec le temps d'attente."""
+    context = {"version": app.config["APP_VERSION"], "erreur": str(e)}
+    if request.endpoint == 'two_fa':
+        return render_template('login_a2f.html', username=session.get('pre_2fa_user'), **context), 429
+    if request.endpoint == 'login':
+        return render_template('login.html', **context), 429
+    return redirect(url_for('settings', error=str(e)))
+
 @app.context_processor
 def inject_data_mode():
     """``demo_mode`` : vrai quand le dashboard est servi par le jeu de démo (DASHBOARD_SOURCE=mock)."""
@@ -122,10 +140,11 @@ def settings():
         context["username"] = infos.get("username", "")
     if request.method == "POST":
         if request.form.get("action") == "update_settings":
+            erreur_photo = None
             if 'profile_picture' in request.files:
                 file = request.files['profile_picture']
                 if file.filename != '':
-                    update_profile_picture(current_user.id, file)
+                    erreur_photo = update_profile_picture(current_user.id, file)
 
             first_name = request.form.get("first_name")
             last_name = request.form.get("last_name")
@@ -135,7 +154,10 @@ def settings():
                 context["first_name"] = first_name
                 context["last_name"] = last_name
                 context["email"] = email
-                context["message"] = "Profil mis à jour avec succès."
+                if erreur_photo:
+                    context["error"] = f"{erreur_photo}."
+                else:
+                    context["message"] = "Profil mis à jour avec succès."
             else:
                 context["error"] = "Échec de la mise à jour du profil. L'adresse e-mail est peut-être déjà utilisée."
         if request.form.get("action") == "update_password":

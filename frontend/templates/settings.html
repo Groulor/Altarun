@@ -38,7 +38,7 @@
                                     <img src="{{ url_for('profile_picture', username=current_user.id) }}" alt="Photo de profil" id="preview-image">
                                     <span>Changer</span>
                                 </label>
-                                <input type="file" name="profile_picture" id="profile_picture" accept="image/*" hidden>
+                                <input type="file" name="profile_picture" id="profile_picture" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
                                 <div class="fields">
                                     <div class="field-row">
                                         <div><label class="field-label" for="first-name">Prénom</label><input class="field" type="text" id="first-name" name="first_name" value="{{ first_name }}" placeholder="John"></div>

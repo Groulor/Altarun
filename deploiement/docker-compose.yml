@@ -60,6 +60,7 @@ services:
     command: ["sh", "-c", "python -m database.bootstrap && exec gunicorn -w 2 --threads 4 -b 0.0.0.0:5000 main:app"]
     environment:
       DATABASE_URL: postgresql://altarun:${POSTGRES_PASSWORD}@altarun_db:5432/altarun
+      REDIS_URL: redis://altarun_redis:6379/0 # limite des essais de connexion
       API_TOKEN: ${API_TOKEN:?manquant dans .env}
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?manquant dans .env}
       STRAVA_TOKEN_KEYS: ${STRAVA_TOKEN_KEYS:?manquant dans .env}
@@ -70,6 +71,7 @@ services:
       APP_URL: ${APP_PUBLIC_URL:?manquant dans .env}
     depends_on:
       altarun_db: { condition: service_healthy }
+      altarun_redis: { condition: service_healthy }
     healthcheck: # le port répond ; toutes les routes demandent un jeton
       test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 5000), 3).close()"]
       interval: 10s
