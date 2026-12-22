@@ -1,5 +1,7 @@
 import os
 
+import requests
+from dotenv import load_dotenv
 from flask import Flask, Response, jsonify, redirect, render_template, request, session, url_for
 from flask_login import (
     LoginManager,
@@ -10,8 +12,39 @@ from flask_login import (
     logout_user,
 )
 from flask_wtf.csrf import CSRFProtect
-from services.big_query_requests import *
-from services.config import *
+from services.big_query_requests import get_last_elt_executions
+from services.config import (
+    BASE_URL,
+    check_club_password,
+    check_email_availability,
+    check_password,
+    create_club,
+    create_qr_code,
+    create_user,
+    disable_2fa,
+    disconnect_strava,
+    enable_2fa,
+    get_admin_dashboard_stats,
+    get_club_details,
+    get_club_id_by_code,
+    get_git_version,
+    get_profile_info,
+    get_users_list,
+    getSecretKey,
+    is_2fa_enabled,
+    isThereASecretKey,
+    join_club,
+    request_password_reset,
+    reset_password_with_token,
+    setSecretKey,
+    update_password,
+    update_profile_info,
+    update_profile_picture,
+    update_sport_profile,
+    update_strava_connection,
+    update_user_role,
+    verify_2fa_token,
+)
 from services.dashboard_data import DashboardDataError, get_dashboard_payload
 
 basedir = os.path.abspath(os.path.dirname(__file__))
