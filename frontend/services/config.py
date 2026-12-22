@@ -1,11 +1,12 @@
-import os
-from dotenv import load_dotenv, set_key, dotenv_values
-import subprocess
-import requests
-import io
 import base64
-import qrcode
+import io
+import os
+import subprocess
+
 import pyotp
+import qrcode
+import requests
+from dotenv import load_dotenv, set_key
 
 load_dotenv()
 BASE_URL = os.environ.get("API_URL")
@@ -121,13 +122,13 @@ def verify_2fa_token(username, token):
 def create_qr_code(username, secret_key):
     # On prépare les infos pour Google Authenticator
     totp_auth = pyotp.TOTP(secret_key)
-    
+
     # Création de l'URI (le lien qui contient la clé, le nom de l'app, et l'user)
-    uri = totp_auth.provisioning_uri( 
+    uri = totp_auth.provisioning_uri(
         name=username,
         issuer_name="Altarun"
     )
-    
+
     img = qrcode.make(uri)
     # 1. On crée un tampon mémoire (comme un fichier virtuel)
     buffer = io.BytesIO()
@@ -206,17 +207,17 @@ def check_club_password(club_id, password):
         return r.status_code == 200
     except Exception:
         return False
-    
+
 def join_club(username, club_id):
     profile = get_profile_info(username)
     if not profile:
         return 400
-    
+
     user_id = profile.get("id")
-    
+
     if club_id is None:
         return 404
-    
+
     r = requests.post(f"{BASE_URL}/clubs/{club_id}/join", json={"user_id": user_id}, headers=HEADERS)
     return r.status_code
 
@@ -224,18 +225,18 @@ def create_club(username, club_name):
     profile = get_profile_info(username)
     if not profile:
         return False
-    
+
     user_id = profile.get("id")
-    
+
     try:
         r = requests.post(f"{BASE_URL}/clubs", json={
-            "name": club_name, 
+            "name": club_name,
             "user_id": user_id
         }, headers=HEADERS)
         return r.status_code == 201
     except Exception:
         return False
-    
+
 def get_admin_dashboard_stats():
     try:
         r = requests.get(f"{BASE_URL}/admin/stats", headers=HEADERS)
@@ -258,8 +259,8 @@ def get_users_list():
 def update_user_role(user_id, is_admin):
     """Change le statut admin d'un utilisateur"""
     try:
-        r = requests.put(f"{BASE_URL}/admin/users/{user_id}/role", 
-                         json={"is_admin": is_admin}, 
+        r = requests.put(f"{BASE_URL}/admin/users/{user_id}/role",
+                         json={"is_admin": is_admin},
                          headers=HEADERS)
         return r.status_code == 200
     except Exception:

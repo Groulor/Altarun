@@ -27,8 +27,8 @@ def target(request, tmp_path, modules):
         url = PG_URL.replace("postgresql://", "postgresql+psycopg://", 1)
     else:
         url = f"sqlite:///{tmp_path / 'cible.db'}"
-    from database.bootstrap import alembic_config
     from alembic import command
+    from database.bootstrap import alembic_config
 
     command.downgrade(alembic_config(url), "base")
     yield url

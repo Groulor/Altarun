@@ -6,7 +6,6 @@ import json
 
 import pytest
 import requests
-
 from altarun_ingestion import api, strava
 
 

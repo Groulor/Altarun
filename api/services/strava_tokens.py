@@ -16,10 +16,9 @@ import os
 import time
 
 import requests
-from sqlalchemy import select
-
 from database.extensions import db
 from database.models import User
+from sqlalchemy import select
 
 log = logging.getLogger("altarun.strava_tokens")
 

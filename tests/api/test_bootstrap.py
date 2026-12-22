@@ -22,7 +22,6 @@ def _bootstrap():
 def _head() -> str:
     """Dernière révision Alembic connue (ne dépend pas du nombre de migrations)."""
     from alembic.script import ScriptDirectory
-
     from database.bootstrap import alembic_config
 
     return ScriptDirectory.from_config(alembic_config("sqlite://")).get_current_head()

@@ -5,7 +5,6 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 import pytest
-
 from altarun_ingestion import brut
 
 T = datetime(2026, 12, 2, 10, 0, tzinfo=timezone.utc)

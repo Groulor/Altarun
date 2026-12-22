@@ -12,7 +12,6 @@ from datetime import datetime, timedelta
 
 import fakeredis
 import pytest
-
 from altarun_ingestion import api, brut, historique, quota, worker
 from altarun_ingestion.config import Config
 

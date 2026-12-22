@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from database.extensions import db
 from database.models import User
+
 from services.strava_sync import arreter_import, demarrer_import, etat_public
 
 

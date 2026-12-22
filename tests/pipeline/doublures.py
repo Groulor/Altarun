@@ -12,7 +12,6 @@ import random
 from datetime import datetime, timedelta, timezone
 
 import requests
-
 from altarun_ingestion import strava
 
 

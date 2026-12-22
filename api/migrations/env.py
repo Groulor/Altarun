@@ -9,11 +9,10 @@ from __future__ import annotations
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import create_engine, pool
-
 from database import models  # noqa: F401  (enregistre les tables dans la métadonnée)
 from database.config import database_url, is_sqlite
 from database.extensions import db
+from sqlalchemy import create_engine, pool
 
 config = context.config
 if config.config_file_name is not None:
