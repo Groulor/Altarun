@@ -56,7 +56,7 @@ def transfer(source: str, target_url: str | None = None) -> dict[str, int]:
 
     prepare_database(dst_url)
     src, dst = create_engine(src_url), create_engine(dst_url)
-    tables = [t for t in db.metadata.sorted_tables]  # parents avant enfants
+    tables = list(db.metadata.sorted_tables)  # parents avant enfants
     counts: dict[str, int] = {}
     try:
         with dst.begin() as out:
@@ -123,5 +123,5 @@ if __name__ == "__main__":
     try:
         result = transfer(args.source)
     except TransfertError as e:
-        raise SystemExit(f"Échec : {e}")
+        raise SystemExit(f"Échec : {e}") from None
     log.info("Transfert terminé : %s", ", ".join(f"{k} {v}" for k, v in result.items()))

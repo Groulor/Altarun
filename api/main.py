@@ -416,7 +416,9 @@ def check_email():
 def club_authenticate():
     data = request.get_json()
     club = Club.query.filter_by(id=data['id']).first()
-    if club.is_private==False or (club.is_private==True and check_password_hash(club.password_hash, data['password'])):
+    if club.is_private is False or (
+        club.is_private is True and check_password_hash(club.password_hash, data['password'])
+    ):
         return {'message': 'Authentication successful'}, 200
     return {'message': 'Invalid credentials'}, 401
 
@@ -427,7 +429,8 @@ def handle_clubs():
         user_id = data.get('user_id')
 
         user = User.query.get(user_id)
-        if not user: return {'error': 'User not found'}, 404
+        if not user:
+            return {'error': 'User not found'}, 404
 
         code=random.choices('ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', k=6) # Génération d'un code unique
         while Club.query.filter_by(code=''.join(code)).first() is not None: # Vérification de l'unicité
@@ -471,8 +474,10 @@ def join_club(club_id):
     club = Club.query.get_or_404(club_id)
     user = User.query.get(user_id)
 
-    if not user: return {'error': 'User not found'}, 404
-    if club in user.clubs: return {'error': 'Déjà membre'}, 400
+    if not user:
+        return {'error': 'User not found'}, 404
+    if club in user.clubs:
+        return {'error': 'Déjà membre'}, 400
 
     user.clubs.append(club)
     db.session.commit()
@@ -518,7 +523,7 @@ def get_club_members(club_id):
 def add_member_to_team(club_id, team_id):
     data = request.get_json()
     user_id = data.get('user_id')
-    admin_id = data.get('admin_id') # vérifier que c'est l'admin qui fait l'action
+    # TODO : vérifier que data['admin_id'] est bien l'administrateur du club (non contrôlé aujourd'hui)
 
     # Récupération des objets ou erreur 404 si l'ID n'existe pas
     user = User.query.get_or_404(user_id)

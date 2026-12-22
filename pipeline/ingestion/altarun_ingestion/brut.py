@@ -90,7 +90,7 @@ class EcrivainLocal:
 
     def lire_tout(self) -> list[dict]:
         """Pour les tests et le débogage."""
-        return [json.loads(l) for p in sorted(self.dossier.rglob("*.ndjson")) for l in p.read_text(encoding="utf-8").splitlines()]
+        return [json.loads(texte) for p in sorted(self.dossier.rglob("*.ndjson")) for texte in p.read_text(encoding="utf-8").splitlines()]
 
 
 # --- BigQuery : Storage Write API -------------------------------------------------------

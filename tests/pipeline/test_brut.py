@@ -11,8 +11,8 @@ T = datetime(2026, 12, 2, 10, 0, tzinfo=timezone.utc)
 
 
 def _ligne(**kw):
-    base = dict(athlete_id=7, activity_id=42, version_kind="summary", source="historique",
-                payload={"id": 42, "name": "Footing", "distance": 8012.3}, fetched_at=T, ingestion_id="lot-1")
+    base = {"athlete_id": 7, "activity_id": 42, "version_kind": "summary", "source": "historique",
+                "payload": {"id": 42, "name": "Footing", "distance": 8012.3}, "fetched_at": T, "ingestion_id": "lot-1"}
     return brut.ligne(**{**base, **kw})
 
 
