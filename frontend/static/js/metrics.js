@@ -144,6 +144,13 @@
     // ------------------------------------------------------------- course
     /** Riegel (1981) : T2 = T1 × (D2 / D1)^1,06 */
     const riegel = (t1, d1, d2) => t1 * Math.pow(d2 / d1, 1.06);
+    /**
+     * Temps de course : Riegel jusqu'au semi, exposant 1,12 au-delà, où Riegel est trop optimiste
+     * (Vickers et Vertosick, 2016). Même formule que api/services/coach/predictions.py.
+     */
+    const HALF_KM = 21.0975;
+    const raceScale = (d) => (d <= HALF_KM ? Math.pow(d, 1.06) : Math.pow(HALF_KM, 1.06) * Math.pow(d / HALF_KM, 1.12));
+    const raceTime = (t1, d1, d2) => (t1 * raceScale(d2)) / raceScale(d1);
 
     /** Efficacité aérobie (EF) = vitesse (m/min) / FC moyenne. Plus haut = mieux. */
     const efficiency = (a) => (a.distance_km * 1000) / a.moving_time_min / a.avg_hr;
@@ -181,7 +188,7 @@
         dayKey, startOfDay, addDays, mondayOf, isoWeek,
         trimp, prepare, dailyLoad, pmc, acwrStatus, tsbStatus,
         inRange, buckets, bucketOf, sum, mean, rolling, pearson, linreg,
-        riegel, efficiency, golfIndex,
+        riegel, raceTime, efficiency, golfIndex,
         fmt: { fr, pace, duration, hms, signed },
     };
 })(window);

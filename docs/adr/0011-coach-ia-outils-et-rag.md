@@ -20,6 +20,13 @@ Une séance est décrite par un vecteur construit à la main : logarithme de la 
 
 Vérifié sur 1 000 coureurs simulés sans aucun progrès, mais aux sorties récentes plus lentes : la comparaison brute annonce en moyenne 5,6 battements de moins, la nôtre 0,2, et le verdict est « non concluant » dans 95 % des cas. Un progrès réel de 4 battements est détecté 82 fois sur 100, un progrès de 2 battements 34 fois sur 100. Résultats : `docs/mesures/coach_progres_effort_egal.json`.
 
+## Conseils d'entraînement : des règles, pas le modèle
+- **La prochaine séance est choisie par des règles écrites dans notre code** (`prochaine.py`), et chacune donne sa raison. Le modèle explique, il ne prescrit pas : une séance dangereuse ne peut pas être inventée.
+- **Limite stricte sur la sortie longue** : jamais plus de 110 % de la plus longue des 30 derniers jours. C'est le seuil au-delà duquel le risque de blessure augmente dans une [cohorte de 5 200 coureurs](https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110). La progression de 10 % du volume par semaine n'est qu'une convention prudente : [elle n'est pas démontrée](https://pmc.ncbi.nlm.nih.gov/articles/PMC9528699).
+- **Les temps de course sont donnés en fourchette.** La formule de Riegel est fiable jusqu'au semi, mais [trop optimiste d'au moins 10 minutes sur marathon pour la moitié des coureurs](https://doi.org/10.1186/s13102-016-0052-y). L'exposant passe donc de 1,06 à 1,12 au-delà du semi, dans l'app comme dans le coach. La largeur de la fourchette est une hypothèse, pas un intervalle de confiance.
+
+Vérifié en boucle fermée : 300 coureurs simulés suivent le coach chaque jour, soit 20 332 propositions. Aucune sortie trop longue, jamais deux jours durs de suite, une seule journée où la charge dépasse 1,5 fois l'habitude, et les 204 coureurs qui préparaient une course l'abordent tous avec une fraîcheur positive. Résultats : `docs/mesures/coach_prochaine_seance.json`. Cette simulation vérifie que les règles sont respectées, pas que l'entraînement est le meilleur possible.
+
 ## Alternatives écartées
 - **Mettre les séances dans le RAG.** Une recherche par le sens retrouve des textes proches, mais ne sait ni additionner ni être exhaustive.
 - **Donner toutes les séances au modèle.** Plus d'un millier de lignes à chaque question : lent, coûteux, et les calculs restent faits par le modèle.

@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import date, timedelta
 
-from services.coach import indicateurs
+from services.coach import indicateurs, predictions, preparation, prochaine
 from services.coach.carnet import SPORTS, Carnet, Seance
 from services.coach.progres import efficience, mesurer
 from services.coach.semblables import trouver_semblables
@@ -218,6 +218,74 @@ def progres_effort_egal(carnet: Carnet, sport: str, debut_a: date, fin_a: date, 
                        "« non concluant » = l'écart peut venir du hasard. Chaleur, fatigue et capteur jouent aussi"}
 
 
+def _chrono(secondes: float) -> str:
+    total = round(secondes)
+    h, reste = divmod(total, 3600)
+    return f"{h} h {reste // 60:02d} min {reste % 60:02d} s" if h else f"{reste // 60} min {reste % 60:02d} s"
+
+
+def _estimation(e: predictions.Estimation) -> dict:
+    return {"distance_km": _arrondi(e.distance_km, 2), "temps_estime": _chrono(e.secondes),
+            "fourchette": [_chrono(e.bas), _chrono(e.haut)], "allure": _allure(e.secondes / e.distance_km)}
+
+
+def estimer_temps(carnet: Carnet, distances_km: list[float]) -> dict:
+    estimations = [predictions.estimer(carnet, km) for km in distances_km]
+    if estimations[0] is None:
+        return {"estimations": None, "raison": "Aucune sortie d'au moins 5 km dans les 12 derniers mois"}
+    passees = predictions.erreurs_passees(carnet)
+    r = {"estimations": [_estimation(e) for e in estimations], "reference": _fiche(estimations[0].reference),
+         "verification_sur_tes_courses_passees": [
+             {"date": p["seance"].jour.isoformat(), "distance_km": _arrondi(p["seance"].distance_km, 1), "prevu": _chrono(p["prevu"]),
+              "reel": _chrono(p["reel"]), "erreur_pct": _arrondi(p["erreur_pct"])} for p in passees[-5:]] or None}
+    if not estimations[0].en_course:
+        r["avertissement"] = "Aucune course officielle cette année : estimation faite sur une sortie d'entraînement, donc sans doute trop prudente"
+    if any(km > predictions.SEMI_KM for km in distances_km):
+        r["avertissement_marathon"] = "Au-delà du semi, l'estimation est beaucoup moins sûre et dépend des sorties longues"
+    return r
+
+
+def preparation_course(carnet: Carnet, distance_km: float | None = None, jour_course: date | None = None) -> dict:
+    if (distance_km is None) != (jour_course is None):
+        raise ParametreInvalide("Donner distance_km et jour_course ensemble, ou aucun des deux pour la course du profil")
+    objectif, nom = None, None
+    if distance_km is None:
+        if carnet.course is None:
+            return {"verdict": None, "raison": "Aucune course dans le profil sportif : demander la distance et la date"}
+        distance_km, jour_course, nom, objectif = carnet.course.distance_km, carnet.course.jour, carnet.course.nom, carnet.course.objectif_s
+    jours = (jour_course - carnet.aujourd_hui).days
+    r = {"course": nom, "distance_km": _arrondi(distance_km, 2), "date": jour_course.isoformat(), "jours_restants": jours}
+    if jours <= 0:
+        return {**r, "verdict": None, "raison": "La date de cette course est passée"}
+    if distance_km > predictions.DISTANCE_MAX:
+        return {**r, "verdict": None, "raison": "Au-delà du marathon, le coach n'a pas de repère fiable"}
+    p = preparation.evaluer(carnet, distance_km, jours)
+    r |= {"verdict": p.verdict, "semaines_utiles": p.semaines_utiles, "semaines_affutage": p.affutage,
+          "semaines_necessaires": p.semaines_necessaires,
+          "volume_km_semaine": {"actuel": _arrondi(p.volume), "conseille": _arrondi(p.volume_vise, 0), "semaines": p.semaines_volume},
+          "sortie_longue_km": {"actuelle": _arrondi(p.longue), "conseillee": _arrondi(p.longue_visee, 0), "semaines": p.semaines_longue},
+          "lecture": "Verdict pour finir la course dans de bonnes conditions. Les repères sont des ordres de grandeur pour un amateur"}
+    e = predictions.estimer(carnet, distance_km)
+    if e:
+        r["estimation_aujourd_hui"] = _estimation(e)
+        if objectif:
+            avis = "au-delà de ton niveau actuel" if objectif < e.bas else "ambitieux" if objectif < e.secondes else "réaliste"
+            r["objectif"] = {"temps": _chrono(objectif), "avis": avis}
+    return r
+
+
+def prochaine_seance(carnet: Carnet) -> dict:
+    p = prochaine.proposer(carnet)
+    r = {"date": (carnet.aujourd_hui + timedelta(days=1)).isoformat(), "type": p.type, "seance": p.titre, "raisons": p.raisons}
+    if p.km:
+        r["distance_km"] = _arrondi(p.km)
+    if p.allure_s_km:
+        r["allure"] = f"{_allure(p.allure_s_km[0]).removesuffix(' min/km')} à {_allure(p.allure_s_km[1])}"
+    if p.contenu:
+        r["contenu"] = p.contenu
+    return {**r, "prudence": "En cas de douleur ou de maladie, ne pas courir et consulter si cela dure"}
+
+
 # --- déclaration au modèle -------------------------------------------------------------------------
 
 _DATE = {"type": "string", "description": "AAAA-MM-JJ, jour compris"}
@@ -269,6 +337,20 @@ _OUTILS: dict[str, tuple[Callable[..., dict], str, dict, list[str]]] = {
         "verdict, écart de fréquence cardiaque et marge d'erreur. À utiliser pour « est-ce que je progresse ? » en course ou natation.",
         {"sport": {"type": "string", "enum": ["Run", "Swim"]}, "debut_a": _DATE, "fin_a": _DATE, "debut_b": _DATE, "fin_b": _DATE},
         ["sport", "debut_a", "fin_a", "debut_b", "fin_b"]),
+    "estimer_temps": (
+        estimer_temps,
+        "Temps de course à pied estimés aujourd'hui pour une ou plusieurs distances, avec fourchette et erreur sur les courses passées.",
+        {"distances_km": {"type": "array", "items": {"type": "number", "minimum": predictions.DISTANCE_MIN, "maximum": predictions.DISTANCE_MAX},
+                          "minItems": 1, "maxItems": 6, "description": "Semi-marathon : 21.0975, marathon : 42.195"}}, ["distances_km"]),
+    "preparation_course": (
+        preparation_course,
+        "Dit s'il reste assez de temps pour préparer une course à pied, et si l'objectif de temps est réaliste. Sans paramètre : "
+        "la course visée du profil. Sinon, donner la distance et la date.",
+        {"distance_km": {"type": "number", "minimum": 1, "maximum": 250}, "jour_course": _DATE}, []),
+    "prochaine_seance": (
+        prochaine_seance,
+        "Séance de course conseillée pour demain, avec les raisons. Ne jamais proposer une autre séance que celle-ci.",
+        {}, []),
 }
 
 DECLARATIONS = [
@@ -297,6 +379,10 @@ def _convertir(nom: str, valeur, schema: dict):
         if valeur not in schema["enum"]:
             raise ParametreInvalide(f"{nom} : valeurs possibles {', '.join(schema['enum'])}")
         return valeur
+    if schema["type"] == "array":
+        if not isinstance(valeur, list) or not schema["minItems"] <= len(valeur) <= schema["maxItems"]:
+            raise ParametreInvalide(f"{nom} : liste de {schema['minItems']} à {schema['maxItems']} valeurs attendue")
+        return [_convertir(nom, v, schema["items"]) for v in valeur]
     attendu = int if schema["type"] == "integer" else (int, float)
     if isinstance(valeur, bool) or not isinstance(valeur, attendu):
         raise ParametreInvalide(f"{nom} : nombre attendu")

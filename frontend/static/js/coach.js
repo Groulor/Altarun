@@ -64,7 +64,7 @@
         const races = runs.filter((a) => a.workout_type === "race");
         const best5k = races.filter((r) => Math.abs(r.distance_km - 5) < 0.1).sort((a, b) => a.moving_time_min - b.moving_time_min)[0];
         const bestSame = goal ? races.filter((r) => Math.abs(r.distance_km - goal.distance) < 0.2).sort((a, b) => a.moving_time_min - b.moving_time_min)[0] : null;
-        const predRace = goal && best5k ? M.riegel(best5k.moving_time_min * 60, 5, goal.distance) : null;
+        const predRace = goal && best5k ? M.raceTime(best5k.moving_time_min * 60, 5, goal.distance) : null;
         const lastQuality = runs.filter((a) => a.workout_type === "intervals" || a.workout_type === "tempo").slice(-1)[0];
         const lastTennis = D.acts.filter((a) => a.sport_type === "Tennis").slice(-1)[0];
 

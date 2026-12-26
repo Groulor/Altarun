@@ -1,0 +1,22 @@
+{
+  "coureurs": 300,
+  "propositions": 20332,
+  "infractions": {
+    "sortie de plus de 110 % de la plus longue du mois": 0,
+    "deux jours durs de suite": 0,
+    "charge à plus de 1,5 fois l'habitude": 1,
+    "plus de 7 jours sans repos": 0
+  },
+  "types_pct": {
+    "repos": 45.7,
+    "facile": 30.5,
+    "qualite": 15.7,
+    "longue": 7.1,
+    "course": 1.0
+  },
+  "kilometres_faciles_pct": 71.6,
+  "courses_preparees": 204,
+  "frais_le_jour_de_la_course_pct": 100.0,
+  "fraicheur_mediane_le_jour_de_la_course": 16.9,
+  "evolution_mediane_du_volume_en_12_semaines_sans_course_pct": 31.9
+}
