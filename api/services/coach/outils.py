@@ -17,6 +17,7 @@ from datetime import date, timedelta
 
 from services.coach import indicateurs
 from services.coach.carnet import SPORTS, Carnet, Seance
+from services.coach.progres import efficience, mesurer
 from services.coach.semblables import trouver_semblables
 
 LIMITE_MAX = 20
@@ -193,9 +194,28 @@ def seances_semblables(carnet: Carnet, seance_id: int, limite: int = 3) -> dict:
         ligne = {**_fiche(s), "ecart_effort": _arrondi(distance, 2)}
         if s.fc_moy is not None and ref.fc_moy is not None:
             ligne["fc_reference_moins_celle_ci"] = _arrondi(ref.fc_moy - s.fc_moy, 0)
+            if ref.distance_km:
+                # Positif : la séance de référence avance plus à chaque battement
+                ligne["efficience_reference_vs_celle_ci_pct"] = _arrondi(100 * (efficience(ref) / efficience(s) - 1))
         lignes.append(ligne)
     return {"reference": _fiche(ref), "semblables": lignes, "ecart_au_hasard": _arrondi(au_hasard),
             "lecture": "ecart_effort vaut 0 pour un effort identique, et ecart_au_hasard pour deux séances sans rapport"}
+
+
+def progres_effort_egal(carnet: Carnet, sport: str, debut_a: date, fin_a: date, debut_b: date, fin_b: date) -> dict:
+    if fin_a >= debut_b:
+        raise ParametreInvalide("La période A doit se terminer avant le début de la période B")
+    p = mesurer(carnet.entre(debut_a, fin_a, sport), carnet.entre(debut_b, fin_b, sport))
+    r = {"sport": SPORTS[sport], "periode_a": _periode(debut_a, fin_a), "periode_b": _periode(debut_b, fin_b)}
+    if isinstance(p, int):
+        return {**r, "verdict": None, "paires_comparees": p, "raison": "Trop peu de séances semblables entre les deux périodes"}
+    exemples = [{"recente": _fiche(b), "ancienne": _fiche(a), "fc_recente_moins_ancienne": _arrondi(b.fc_moy - a.fc_moy, 0)}
+                for b, a, _ in p.paires[:3]]
+    return {**r, "verdict": p.verdict, "paires_comparees": len(p.paires),
+            "ecart_fc_effort_egal": _arrondi(p.ecart_fc), "intervalle_95": [_arrondi(v) for v in p.ic_fc],
+            "ecart_fc_brut_non_corrige": _arrondi(p.ecart_brut_fc), "paires_les_plus_proches": exemples,
+            "lecture": "Battements par minute, B moins A : négatif = le cœur travaille moins pour le même effort. "
+                       "« non concluant » = l'écart peut venir du hasard. Chaleur, fatigue et capteur jouent aussi"}
 
 
 # --- déclaration au modèle -------------------------------------------------------------------------
@@ -243,6 +263,12 @@ _OUTILS: dict[str, tuple[Callable[..., dict], str, dict, list[str]]] = {
         "Séances passées dont l'effort (distance, allure, dénivelé) ressemble le plus à une séance donnée, avec l'écart "
         "de fréquence cardiaque. Pour savoir si un même effort devient plus facile.",
         {"seance_id": {"type": "string", "description": "id renvoyé par lister_seances"}, "limite": _limite(3)}, ["seance_id"]),
+    "progres_effort_egal": (
+        progres_effort_egal,
+        "Mesure le progrès entre une période ancienne (A) et une récente (B) en comparant des séances semblables deux à deux : "
+        "verdict, écart de fréquence cardiaque et marge d'erreur. À utiliser pour « est-ce que je progresse ? » en course ou natation.",
+        {"sport": {"type": "string", "enum": ["Run", "Swim"]}, "debut_a": _DATE, "fin_a": _DATE, "debut_b": _DATE, "fin_b": _DATE},
+        ["sport", "debut_a", "fin_a", "debut_b", "fin_b"]),
 }
 
 DECLARATIONS = [
