@@ -1,0 +1,54 @@
+{
+  "simulations_par_cas": 1000,
+  "sorties_recentes_plus_lentes_de_min_km": 0.4,
+  "cas": [
+    {
+      "progres_reel_bpm": 0.0,
+      "ecart_brut_moyen": -5.61,
+      "ecart_effort_egal_moyen": -0.2,
+      "intervalles_contenant_la_verite_pct": 94.8,
+      "verdicts_pct": {
+        "progrès": 3.3,
+        "non concluant": 94.8,
+        "recul": 1.9
+      },
+      "paires_moyennes": 18.3
+    },
+    {
+      "progres_reel_bpm": -2.0,
+      "ecart_brut_moyen": -7.61,
+      "ecart_effort_egal_moyen": -2.2,
+      "intervalles_contenant_la_verite_pct": 94.8,
+      "verdicts_pct": {
+        "progrès": 34.1,
+        "non concluant": 65.9,
+        "recul": 0.0
+      },
+      "paires_moyennes": 18.3
+    },
+    {
+      "progres_reel_bpm": -4.0,
+      "ecart_brut_moyen": -9.61,
+      "ecart_effort_egal_moyen": -4.2,
+      "intervalles_contenant_la_verite_pct": 94.8,
+      "verdicts_pct": {
+        "progrès": 82.4,
+        "non concluant": 17.6,
+        "recul": 0.0
+      },
+      "paires_moyennes": 18.3
+    },
+    {
+      "progres_reel_bpm": 3.0,
+      "ecart_brut_moyen": -2.61,
+      "ecart_effort_egal_moyen": 2.8,
+      "intervalles_contenant_la_verite_pct": 94.8,
+      "verdicts_pct": {
+        "progrès": 0.2,
+        "non concluant": 49.2,
+        "recul": 50.6
+      },
+      "paires_moyennes": 18.3
+    }
+  ]
+}
