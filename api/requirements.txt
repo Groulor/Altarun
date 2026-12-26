@@ -11,3 +11,4 @@ alembic
 cryptography
 redis
 Pillow
+numpy
