@@ -572,21 +572,21 @@
 
         // Prédictions
         {
-            const c = card("Prédictions de course", "Formule de Riegel à partir de ta meilleure performance récente", { span: 4 });
+            const c = card("Prédictions de course", "À partir de ta meilleure performance récente (Riegel, corrigé pour le marathon)", { span: 4 });
             grid.append(c.root);
             const pool = M.inRange(ctx.all, M.addDays(ctx.end, -365), ctx.end).filter((a) => a.sport_type === "Run" && a.distance_km >= 5);
             // référence : meilleure « performance équivalente semi » (compétitions + séances qualité)
-            const refs = pool.map((a) => ({ a, eq: M.riegel(a.moving_time_min * 60, a.distance_km, 21.0975) }));
+            const refs = pool.map((a) => ({ a, eq: M.raceTime(a.moving_time_min * 60, a.distance_km, 21.0975) }));
             const ref = refs.filter((r) => r.a.workout_type === "race").sort((x, y) => x.eq - y.eq)[0] || refs.sort((x, y) => x.eq - y.eq)[0];
             if (ref) {
                 const t = ref.a.moving_time_min * 60, d = ref.a.distance_km;
                 const rows = [["5 km", 5], ["10 km", 10], ["Semi-marathon", 21.0975], ["Marathon", 42.195]].map(([lab, dist]) => {
-                    const sec = M.riegel(t, d, dist);
+                    const sec = M.raceTime(t, d, dist);
                     return h("div", { class: "dash-pred-row" }, h("span", { class: "dash-pred-label" }, lab), h("strong", {}, F.hms(sec)), h("span", { class: "dash-pred-pace" }, F.pace(sec / dist) + "/km"));
                 });
                 c.body.append(h("div", { class: "dash-pred" }, rows),
                     h("p", { class: "dash-footnote" }, `Référence : ${ref.a.name} du ${ref.a.date.toLocaleDateString("fr-FR")}, ${F.fr(d, 1)} km en ${F.hms(t)}. Marathon : extrapolation, à confirmer par des sorties longues de 30 km et plus.`));
-                c.setTable({ head: ["Distance", "Temps prédit", "Allure"], rows: [["5 km", 5], ["10 km", 10], ["Semi", 21.0975], ["Marathon", 42.195]].map(([l, dist]) => { const s = M.riegel(t, d, dist); return [l, F.hms(s), F.pace(s / dist)]; }) });
+                c.setTable({ head: ["Distance", "Temps prédit", "Allure"], rows: [["5 km", 5], ["10 km", 10], ["Semi", 21.0975], ["Marathon", 42.195]].map(([l, dist]) => { const s = M.raceTime(t, d, dist); return [l, F.hms(s), F.pace(s / dist)]; }) });
             }
         }
 

@@ -37,15 +37,28 @@ class Seance:
 
 
 @dataclass(frozen=True)
+class CourseVisee:
+    nom: str
+    jour: date
+    distance_km: float
+    objectif_s: int | None = None
+
+
+@dataclass(frozen=True)
 class Carnet:
     """``aujourd_hui`` est fourni par l'appelant : les outils ne lisent jamais l'horloge."""
 
     seances: tuple[Seance, ...]
     aujourd_hui: date
+    course: CourseVisee | None = None
 
     @classmethod
-    def depuis_contrat(cls, activites: list[dict], fc_repos: float, fc_max: float, aujourd_hui: date) -> Carnet:
-        """Construit le carnet depuis des lignes au contrat ``fct_activities``."""
+    def depuis_contrat(cls, activites: list[dict], fc_repos: float, fc_max: float, aujourd_hui: date,
+                       course: dict | None = None) -> Carnet:
+        """Construit le carnet depuis des lignes au contrat ``fct_activities``.
+
+        ``course`` : objectif du profil sportif (``name``, ``date``, ``distanceKm``, ``targetSec``).
+        """
         seances = [
             Seance(
                 id=int(a["activity_id"]), debut=datetime.fromisoformat(a["start_date_local"]), sport=a["sport_type"],
@@ -57,7 +70,9 @@ class Carnet:
             )
             for a in activites
         ]
-        return cls(tuple(sorted(seances, key=lambda s: (s.debut, s.id))), aujourd_hui)
+        visee = CourseVisee(course["name"], date.fromisoformat(course["date"]), float(course["distanceKm"]),
+                            course.get("targetSec")) if course else None
+        return cls(tuple(sorted(seances, key=lambda s: (s.debut, s.id))), aujourd_hui, visee)
 
     def entre(self, debut: date, fin: date, sport: str | None = None) -> list[Seance]:
         """Séances du ``debut`` à la ``fin`` incluses."""
