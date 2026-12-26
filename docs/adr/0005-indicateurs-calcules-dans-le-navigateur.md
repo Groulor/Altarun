@@ -1,6 +1,6 @@
 # 0005. Les indicateurs dépendant du profil restent calculés dans le navigateur
 
-- **Statut** : Proposée
+- **Statut** : Acceptée (module Python et test de parité ajoutés le 2026-12-26)
 - **Date** : 2026-12-02
 
 ## Contexte
